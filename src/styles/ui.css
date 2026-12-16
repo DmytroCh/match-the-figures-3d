@@ -1,0 +1,654 @@
+/*
+ * 10-Foot Smart TV HUD, Context-Aware Bottom Legend, Modals & Figure Gallery
+ * Strictly Chromium 53+ safe (no flex gap, no inset, no aspect-ratio, no backdrop-filter).
+ */
+
+.hud-bar {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  max-width: 1152px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 22px;
+  background-color: rgba(31, 35, 43, 0.94);
+  border: 2px solid #3c4352;
+  border-radius: 14px;
+}
+
+.hud-brand {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+}
+
+.hud-stat {
+  margin-left: 20px;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.hud-stat:first-child {
+  margin-left: 0;
+}
+
+.hud-stat-value {
+  display: inline-block;
+  color: var(--color-text-primary);
+  margin-left: 6px;
+}
+
+.hud-stat-value.is-bumped {
+  animation: hud-stat-bump 320ms ease-out;
+}
+
+@keyframes hud-stat-bump {
+  0% {
+    transform: scale(1);
+    color: var(--color-text-primary);
+  }
+  40% {
+    transform: scale(1.22);
+    color: #81c784;
+  }
+  100% {
+    transform: scale(1);
+    color: var(--color-text-primary);
+  }
+}
+
+.hud-stat--best .hud-stat-value {
+  color: #ffd54f;
+}
+
+.hud-badges {
+  display: flex;
+  align-items: center;
+}
+
+.hud-badge {
+  margin-left: 12px;
+  padding: 5px 13px;
+  background-color: var(--color-surface-panel);
+  border: 1px solid var(--color-card-cover-border);
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-focus-accent);
+  white-space: nowrap;
+}
+
+.hud-badge--sound {
+  color: #a5d6a7;
+  border-color: #5c7a62;
+}
+
+.hud-badge--sound.is-muted {
+  color: var(--color-text-muted);
+  border-color: #555a66;
+}
+
+/* Bottom TV Remote Legend (Always Visible Above Modals) */
+.remote-legend {
+  position: relative;
+  z-index: 30;
+  width: 100%;
+  max-width: 1152px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  background-color: rgba(22, 25, 32, 0.94);
+  border: 1px solid #383e4d;
+  border-radius: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  margin: 4px 16px;
+  font-size: 19px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.legend-key {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 3px 10px;
+  background-color: #2f3440;
+  border: 1px solid #8c93a3;
+  border-radius: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+/* Modal Scrim & Dialog (no backdrop-filter for Chromium 53+ performance) */
+.modal-scrim {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: calc(var(--safe-zone-y) + 68px) var(--safe-zone-x) calc(var(--safe-zone-y) + 64px);
+  background-color: rgba(8, 10, 15, 0.86);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.modal-scrim.is-visible {
+  display: flex;
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 520px;
+  padding: 20px 30px;
+  background-color: var(--color-surface-dark);
+  border: 3px solid #636b7b;
+  border-radius: 18px;
+  text-align: center;
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.72);
+}
+
+.modal-panel--wide {
+  max-width: 660px;
+}
+
+.modal-panel--start {
+  padding: 16px 28px;
+}
+
+.modal-panel--start .modal-eyebrow {
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.modal-panel--start .modal-title--hero {
+  margin-bottom: 6px;
+  font-size: 32px;
+}
+
+.modal-panel--start .modal-subtitle {
+  margin-bottom: 12px;
+  font-size: 17px;
+}
+
+.modal-panel--start .modal-btn--preset {
+  margin: 4px 0;
+  padding: 8px 18px;
+}
+
+.modal-panel--start .preset-name {
+  font-size: 20px;
+}
+
+.modal-panel--start .preset-meta {
+  font-size: 14px;
+}
+
+.modal-panel--start .preset-right {
+  font-size: 16px;
+}
+
+.modal-panel--menu .modal-title {
+  margin-bottom: 4px;
+  font-size: 28px;
+}
+
+.modal-panel--menu .modal-subtitle {
+  margin-bottom: 10px;
+  font-size: 17px;
+}
+
+.modal-panel--menu .modal-btn {
+  margin: 3px 0;
+  padding: 8px 20px;
+  font-size: 20px;
+}
+
+.modal-panel--gallery {
+  max-width: 1152px;
+  height: 100%;
+  padding: 20px 26px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.modal-eyebrow {
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+  color: var(--color-focus-accent);
+}
+
+.modal-title {
+  margin: 0 0 10px 0;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.modal-title--hero {
+  font-size: 36px;
+}
+
+.modal-subtitle {
+  margin: 0 0 16px 0;
+  font-size: 19px;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.modal-actions--row {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.modal-btn {
+  margin: 7px 0;
+  padding: 14px 22px;
+  background-color: #323742;
+  border: 2px solid #5a6272;
+  border-radius: 11px;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  font-size: 23px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: transform 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.modal-btn--preset {
+  padding: 12px 22px;
+}
+
+.modal-btn--danger.is-focused {
+  background-color: #5c282b;
+  border-color: #ff8a80;
+}
+
+.modal-actions--row .modal-btn {
+  margin: 0 10px;
+  min-width: 180px;
+  justify-content: center;
+}
+
+.modal-btn.is-focused {
+  background-color: #3f4859;
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring),
+    0 0 18px rgba(77, 208, 225, 0.8);
+  transform: scale(1.03);
+}
+
+.modal-btn-value {
+  color: var(--color-focus-accent);
+  font-weight: 700;
+}
+
+.preset-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.preset-name {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.preset-meta {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.preset-right {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-focus-accent);
+  white-space: nowrap;
+  margin-left: 16px;
+}
+
+/* Victory Summary Cards */
+.win-new-best {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 6px 18px;
+  background-color: rgba(255, 213, 79, 0.16);
+  border: 2px solid #ffd54f;
+  border-radius: 999px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #ffd54f;
+}
+
+.win-summary {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.win-stat-card {
+  flex: 1 1 0;
+  margin: 0 8px;
+  padding: 14px 12px;
+  background-color: #1b1f27;
+  border: 1px solid #444b5c;
+  border-radius: 12px;
+}
+
+.win-stat-label {
+  font-size: 16px;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+.win-stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.modal-note {
+  margin-top: 18px;
+  font-size: 18px;
+  color: var(--color-text-muted);
+}
+
+/* Contacts Modal */
+.contacts-card {
+  margin: 0 0 22px 0;
+  padding: 18px 20px;
+  background-color: #1b1f27;
+  border: 2px solid #444b5c;
+  border-radius: 12px;
+}
+
+.contacts-label {
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.contacts-email {
+  display: inline-block;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-focus-accent);
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.contacts-email:hover {
+  text-decoration: underline;
+}
+
+/* 1080p Full HD & 4K TV Scaling */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .hud-bar,
+  .remote-legend {
+    max-width: 1640px;
+  }
+
+  .hud-bar {
+    padding: 16px 32px;
+  }
+
+  .hud-brand {
+    font-size: 32px;
+  }
+
+  .hud-stat {
+    font-size: 28px;
+    margin-left: 30px;
+  }
+
+  .hud-badge {
+    font-size: 22px;
+    padding: 6px 16px;
+  }
+
+  .legend-item {
+    font-size: 23px;
+    margin: 4px 22px;
+  }
+
+  .legend-key {
+    font-size: 20px;
+    padding: 4px 12px;
+  }
+
+  .modal-panel {
+    max-width: 640px;
+    padding: 40px 46px;
+  }
+
+  .modal-panel--wide {
+    max-width: 780px;
+  }
+
+  .modal-title--hero {
+    font-size: 52px;
+  }
+
+  .modal-btn {
+    font-size: 28px;
+    padding: 18px 28px;
+  }
+}
+
+/* Narrow Window Fallback (< 1020px) so HUD stats never awkwardly wrap */
+@media (max-width: 1020px) {
+  .hud-bar {
+    padding: 10px 14px;
+  }
+
+  .hud-brand {
+    font-size: 18px;
+  }
+
+  .hud-stat {
+    margin-left: 12px;
+    font-size: 17px;
+  }
+
+  .hud-badge {
+    margin-left: 8px;
+    padding: 4px 10px;
+    font-size: 15px;
+  }
+
+  .legend-item {
+    margin: 3px 10px;
+    font-size: 15px;
+  }
+
+  .legend-key {
+    font-size: 14px;
+    padding: 2px 8px;
+  }
+}
+
+/* 10-Foot TV Figures Gallery (Menu & ?gallery=1) */
+.gallery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #3c4352;
+}
+
+.gallery-title-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.gallery-title {
+  margin: 0 18px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.gallery-active-readout {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--color-focus-accent);
+}
+
+.gallery-back-btn {
+  padding: 8px 18px;
+  background-color: #323742;
+  border: 2px solid #636b7b;
+  border-radius: 9px;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 120ms ease-out, border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.gallery-back-btn:hover,
+.gallery-back-btn.is-focused {
+  background-color: #3f4859;
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring),
+    0 0 16px rgba(77, 208, 225, 0.85);
+  transform: scale(1.04);
+}
+
+.gallery-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 8px 10px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #4b5568 #171b22;
+}
+
+.gallery-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.gallery-scroll::-webkit-scrollbar-track {
+  background-color: #171b22;
+  border-radius: 999px;
+}
+
+.gallery-scroll::-webkit-scrollbar-thumb {
+  background-color: #4b5568;
+  border: 2px solid #171b22;
+  border-radius: 999px;
+}
+
+.gallery-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-focus-accent);
+}
+
+.gallery-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+/* Default fallback width; synced dynamically from GALLERY_COLUMNS in focusManager.ts */
+.gallery-slot {
+  width: 16.6667%;
+  padding: 8px;
+}
+
+.gallery-item {
+  width: 100%;
+  padding: 12px 10px 10px 10px;
+  background-color: #000000;
+  border: 2px solid #3a404d;
+  border-radius: 12px;
+  text-align: center;
+  transition: transform 120ms ease-out, border-color 120ms ease-out;
+}
+
+.gallery-item.is-focused {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring),
+    0 0 16px rgba(77, 208, 225, 0.85);
+  transform: scale(1.04);
+}
+
+.gallery-svg {
+  width: 82px;
+  height: 82px;
+  margin: 0 auto 8px auto;
+}
+
+.gallery-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gallery-label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gallery-item.is-focused .gallery-label {
+  color: var(--color-text-primary);
+}
+
+@media (min-width: 1600px) and (min-height: 900px) {
+  .modal-panel--gallery {
+    max-width: 1640px;
+    padding: 28px 34px;
+  }
+
+  .gallery-svg {
+    width: 112px;
+    height: 112px;
+  }
+
+  .gallery-label {
+    font-size: 19px;
+  }
+}

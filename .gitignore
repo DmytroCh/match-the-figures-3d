@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+.vite/
+
+# Logs
+npm-debug.log*
+*.log
+
+# Local environment & editor artifacts
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local AI agent skills
+.agents/
+

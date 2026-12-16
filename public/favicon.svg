@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#121418"/>
+  <!-- Isometric 3D Memory Cube -->
+  <polygon points="32,8 54,20 32,32 10,20" fill="#2c3240" stroke="#5b6578" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="10,20 32,32 32,56 10,44" fill="#1c2028" stroke="#5b6578" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="54,20 32,32 32,56 54,44" fill="#12151c" stroke="#4dd0e1" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Highlighted geometric figures on visible faces -->
+  <ellipse cx="32" cy="20" rx="7" ry="4" stroke="#ffd54f" stroke-width="2.2"/>
+  <polygon points="21,31 26,41 16,41" stroke="#ff9800" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="43,32 48,38 43,44 38,38" stroke="#4dd0e1" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>

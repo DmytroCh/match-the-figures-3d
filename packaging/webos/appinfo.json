@@ -1,0 +1,17 @@
+{
+  "id": "com.dmytroch.matchthefigures3d",
+  "version": "1.0.0",
+  "vendor": "DmytroCh",
+  "type": "web",
+  "main": "index.html",
+  "title": "Match the Figures 3D",
+  "appDescription": "A 6-walled 3D geometric memory cube game built for Smart TV remote controls.",
+  "icon": "icon-80.png",
+  "largeIcon": "icon-130.png",
+  "bgImage": "banner-1280x720.png",
+  "bgColor": "#121418",
+  "iconColor": "#121418",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": false
+}

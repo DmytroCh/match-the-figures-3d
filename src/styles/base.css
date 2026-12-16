@@ -1,0 +1,51 @@
+/*
+ * Base TV-Safe Layout (Chromium 53+ safe: no flex gap, no inset, no aspect-ratio)
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--color-bg-stage);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: var(--safe-zone-y) var(--safe-zone-x);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 1;
+}
+
+.stage-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, #1c2029 0%, #101217 72%, #0a0b0f 100%);
+}
+
+.stage-backdrop svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}

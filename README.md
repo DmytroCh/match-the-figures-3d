@@ -1,0 +1,161 @@
+# Match the Figures 3D
+
+A 6-walled **3D Rubik's-style memory cube game** built for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot").
+
+---
+
+## 1. Gameplay Overview
+
+- **6-Walled 3D Cube:** Visually inspired by a Rubik's Cube, but pieces do not twist or slide — every cell on all 6 walls (`front`, `back`, `left`, `right`, `top`, `bottom`) is a flippable memory card.
+- **Border-Crossing Rotation:** Navigating past any edge of the active wall with the TV remote's arrow keys smoothly rolls the entire cube 90° onto the adjacent wall and lands focus on the corresponding entry edge cell.
+- **Cross-Wall Random Pairs:** Pairs are uniformly shuffled via Fisher–Yates across all 6 walls (a pair may land on the same wall or on different walls, e.g., Front and Back).
+- **Memory Matching Loop:** Open 2 cards → matching figures remain revealed (dimmed) and increment `Pairs: found / total`; mismatched cards highlight briefly and flip back closed with a `0.5s` animation while locking conflicting input.
+
+### Fixed Difficulty Presets
+
+| Preset | Grid per Wall | Total Cards ($6N^2$) | Unique Pairs ($3N^2$) |
+| --- | --- | --- | --- |
+| **Easy** *(default)* | `2 × 2` | 24 | **12 pairs** |
+| **Medium** | `3 × 3` | 54 | **27 pairs** |
+| **Hard** | `4 × 4` | 96 | **48 pairs** |
+| **Very Hard** | `5 × 5` | 150 | **75 pairs** |
+
+---
+
+## 2. Available Routes, Endpoints & Static Assets
+
+The app is a 100% offline-capable client-side SPA (no backend server or external runtime APIs). When running locally (`npm run dev` on default port `5173`) or hosted from `dist/`:
+
+| Route / Path | Description |
+| --- | --- |
+| `/` (`http://127.0.0.1:5173/`) | Main playable **Match the Figures 3D** game (launches on the 10-foot Start Screen). |
+| `/?gallery=1` (`http://127.0.0.1:5173/?gallery=1`) | **TV Figures Gallery** — opens the 10-foot D-pad-scrollable 75-figure gallery directly (`#1 Circle`–`#75 Gear Wheel`); also accessible anytime from **Game Menu → Figures Gallery**. |
+| `/favicon.svg` | Static vector browser tab icon (`public/favicon.svg`). |
+
+### Standalone Store Artwork (On Disk)
+- `store-assets/app-icon-512.png` — 512×512 Smart TV launcher icon
+- `store-assets/tv-banner-1280x720.png` — 1280×720 (16:9) TV store banner / splash art
+- `store-assets/tv-tile-512x288.png` — 512×288 (16:9) Smart TV app-row tile
+
+*(Note: All 75 in-game figures and the ambient wireframe background are generated procedurally in TypeScript as inline SVGs — not separate static `.svg` files — for zero extra HTTP requests and tiny offline bundle size.)*
+
+---
+
+## 3. TV Remote ("Pilot") & Keyboard Controls
+
+Mouse hover/click (and LG Magic Remote pointer) are also supported without breaking D-pad focus.
+
+| Remote / Keyboard Key | Supported `key` / Legacy `keyCode` | Start Screen | In-Game Cube | Game Menu / Modals |
+| --- | --- | --- | --- | --- |
+| **Arrows (D-Pad)** | `ArrowLeft/Up/Right/Down`, `Left/Up/Right/Down`, `37–40` | Choose difficulty | Move selector; crossing an edge rotates cube 90° | Navigate items; `◀ ▶` cycles Difficulty / toggles Sound |
+| **OK / Confirm** | `Enter`, `Space`, `13`, `32` | Start selected difficulty | Flip focused closed card | Activate focused button |
+| **Back / Return** | `Escape`, `Backspace`, `BrowserBack`, `GoBack`, `XF86Back`, `27`, `8`, `461` (Vewd/webOS), `10009` (Tizen) | Open Exit confirmation | Pause timer & open **Game Menu** | Close Menu / cancel Exit |
+| **Exit** | `Exit`, `10182` (Tizen) | Exit app directly | Exit app directly | Exit app directly |
+
+An always-visible, **context-aware bottom legend** updates automatically to show the exact buttons for the active screen.
+
+---
+
+## 4. Project Structure
+
+```text
+match-the-figures-3d/
+├── index.html                          # Offline HTML5 entry shell (relative ./favicon.svg)
+├── package.json                        # Scripts & devDependencies (0 runtime deps)
+├── tsconfig.json                       # Strict TypeScript config (strict, noUncheckedIndexedAccess, ES2020)
+├── vite.config.ts                      # Vite config (base: './', @vitejs/plugin-legacy targeting Chrome >= 53)
+├── eslint.config.mjs                   # ESLint 9 + type-checked typescript-eslint config
+│
+├── src/
+│   ├── main.ts                         # Composition root wiring engine, renderer, input, UI, audio, storage
+│   ├── core/
+│   │   ├── types.ts                    # Shared immutable domain types (GameSnapshot, GameEvent, Mat3, Quaternion)
+│   │   ├── presets.ts                  # 4 fixed difficulty presets (Easy 2x2, Medium 3x3, Hard 4x4, Very Hard 5x5)
+│   │   ├── presets.test.ts             # Unit tests for preset math
+│   │   ├── shuffle.ts                  # Unbiased Fisher–Yates shuffle (injectable RNG)
+│   │   ├── cubeMath.ts                 # Exact 24-orientation 3D basis rotation, screen↔local mapping, SLERP, matrix3d
+│   │   ├── cubeMath.test.ts            # Unit tests covering all 24 orientations, bijections & CSS matrix3d
+│   │   ├── gameEngine.ts               # Deterministic memory-cube state machine & pause-aware timer
+│   │   ├── gameEngine.test.ts          # Unit tests for gameplay, cross-wall matches, 0.5s mismatch lock & win
+│   │   └── restartStability.test.ts    # 25-cycle restart/difficulty swap timer & listener leak test
+│   ├── input/
+│   │   ├── remoteController.ts         # Cross-platform TV keycode normalization & directional repeat throttling
+│   │   ├── focusManager.ts             # Focus router across Start, Playing, Menu, Confirm Exit & Win modes
+│   │   └── remoteAndFocus.test.ts      # Unit tests for TV keycodes & modal navigation stack
+│   ├── assets/
+│   │   ├── figureCatalog.ts            # Fixed catalog of 75 original procedural geometric wireframe SVGs (ID 0..74)
+│   │   └── figureCatalog.test.ts       # Uniqueness, SVG validity & zero-external-URL verification
+│   ├── renderer/
+│   │   ├── gameRenderer.ts             # Pluggable GameRenderer contract (css3d | canvas | webgl)
+│   │   └── css3dRenderer.ts            # v1 CSS 3D 6-walled cube renderer (SLERP, resting tilt/parallax, 0.5s mismatch)
+│   ├── ui/
+│   │   ├── hud.ts                      # 10-foot Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX) + Bottom Legend
+│   │   ├── modals.ts                   # Start Screen, Game Menu, TV Figures Gallery, Contacts, Confirm Exit & Victory modals
+│   │   ├── backgroundBackdrop.ts       # Original subtle geometric wireframe ambient stage SVG
+│   │   ├── formatTime.ts               # MM:SS / HH:MM:SS formatter
+│   │   ├── formatTime.test.ts          # Unit tests for time formatting
+│   │   └── appIntegration.test.ts      # Integration tests for full UI/modal/navigation flows
+│   ├── audio/
+│   │   ├── soundEngine.ts              # 100% original procedural Web Audio API SFX synthesizer + streak chimes
+│   │   └── soundEngine.test.ts         # Unit tests for audio synthesis, mute & silent fallback
+│   ├── platform/
+│   │   ├── storage.ts                  # Defensive localStorage wrapper with in-memory fallback & schema validation
+│   │   ├── tvExit.ts                   # Platform exit adapter (Tizen → webOS → window.close → graceful fallback)
+│   │   └── storageAndExit.test.ts      # Unit tests for storage resilience & platform exit priority
+│   └── styles/
+│       ├── tokens.css                  # Refined TV dark/wireframe palette, 10-foot typography & 5% overscan safe-zone
+│       ├── base.css                    # Reset, TV-safe container & ambient stage backdrop
+│       ├── cube.css                    # CSS 3D cube, resting tilt, card flip, focus glow, matched & mismatch states
+│       └── ui.css                      # HUD, bottom legend, modals, 720p/1080p scaling & figure gallery styles
+│
+├── public/
+│   └── favicon.svg                     # Copied to dist/favicon.svg
+│
+├── scripts/
+│   └── qa-legacy-bundle.mjs            # Offline HTML, Chrome 53 CSS & Terser ES2015 AST bundle QA validator
+│
+├── store-assets/                       # Original PNG store artwork (icon, 720p banner, launcher tile)
+├── packaging/
+│   ├── tizen/config.xml                # Samsung Tizen TV (.wgt) manifest template
+│   └── webos/appinfo.json              # LG webOS TV (.ipk) manifest template
+│
+└── docs/
+    ├── GAMEPLAY_SPEC.md                # Full gameplay rules, presets, HUD & palette direction
+    ├── TV_COMPATIBILITY.md             # Legacy Chromium 53+ CSS/JS rules, 720p/1080p overscan & TV keycode map
+    ├── ARCHITECTURE.md                 # Module diagram, exact 24-state cube math, GameRenderer contract & M6 decision
+    ├── PERFORMANCE_QA_REPORT.md        # Verified test, bundle size, memory stability & 720p/1080p E2E report
+    └── DEPLOYMENT.md                   # Hosting & Smart TV packaging guide (GitHub Pages, Vewd, Tizen, webOS)
+```
+
+---
+
+## 5. Development & Verification Commands
+
+### Prerequisites
+- **Node.js** (LTS recommended; verified on Node `v26.15.0` / `npm 11.21.3`)
+
+### Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm install` | Install development tooling (`devDependencies` only; 0 runtime deps). |
+| `npm run dev` | Start Vite dev server (default `http://localhost:5173/`). Add `?gallery=1` to inspect all 75 figures. |
+| `npm run build` | Typecheck and build offline `dist/` with both modern and Chromium 53+ legacy ES5 chunks. |
+| `npm run preview` | Preview the built `dist/` production bundle locally. |
+| `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`). |
+| `npm run lint` | Run ESLint across `src/`, `scripts/`, and config files. |
+| `npm run test` | Run all Vitest unit & restart-stability tests (`vitest run`). |
+| `npm run test:watch` | Run Vitest in watch mode during development. |
+| `npm run check-legacy` | Validate `dist/` for offline HTML, relative paths, Chrome 53 CSS rules, Chrome 53 ES2015 AST parse & size budget. |
+| `npm run verify` | Run the full release pipeline: `typecheck` → `lint` → `test` → `build` → `check-legacy`. |
+
+---
+
+## 6. Architecture, Compatibility & Persistence Notes
+
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~44 kB gzipped modern / ~50 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
+- **Local Storage Keys (`src/platform/storage.ts`):**
+  - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`
+  - `mtf3d_record_v1_easy`, `mtf3d_record_v1_medium`, `mtf3d_record_v1_hard`, `mtf3d_record_v1_expert` — `{ bestTimeMs, fewestMoves }`
+  - Wrapped in defensive `try/catch` with automatic in-memory fallback for restricted TV WebViews.

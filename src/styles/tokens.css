@@ -1,0 +1,30 @@
+/*
+ * Design Tokens — Match the Figures 3D
+ * Dark charcoal & wireframe palette (baseline: #000000 face, #414140 panel,
+ * #858484 cover, #a1a1a1 border, #d6d6d6 / #ffffff focus, 0.5 matched opacity),
+ * refined for 10-foot Smart TV legibility.
+ * Chromium 53+ safe CSS custom properties only.
+ */
+:root {
+  /* Stage & Surfaces */
+  --color-bg-stage: #121418;
+  --color-surface-dark: #25272b;
+  --color-surface-panel: #414140;
+  --color-card-cover: #6f7278;
+  --color-card-cover-border: #a1a1a1;
+  --color-card-face: #000000;
+
+  /* Text & Focus */
+  --color-text-primary: #f2f4f8;
+  --color-text-muted: #c2c6ce;
+  --color-focus-ring: #ffffff;
+  --color-focus-accent: #4dd0e1;
+
+  /* Matched State */
+  --opacity-matched: 0.5;
+
+  /* 10-Foot Typography & TV Overscan Safe Zone (5%) */
+  --font-family-base: 'Segoe UI', Roboto, Arial, Helvetica, sans-serif;
+  --safe-zone-x: 5vw;
+  --safe-zone-y: 5vh;
+}
