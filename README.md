@@ -2,6 +2,11 @@
 
 A 6-walled **3D Rubik's-style memory cube game** built for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot").
 
+- **Play Online:** https://dmytroch.github.io/match-the-figures-3d/
+- **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
+- **Repository:** https://github.com/DmytroCh/match-the-figures-3d
+- **Auto-Deploy Workflow:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) — every push to `main` automatically runs `npm run verify` (`typecheck`, `lint`, `test`, `build`, legacy Chromium 53+ QA) and publishes `dist/` to GitHub Pages.
+
 ---
 
 ## 1. Gameplay Overview
@@ -28,8 +33,8 @@ The app is a 100% offline-capable client-side SPA (no backend server or external
 
 | Route / Path | Description |
 | --- | --- |
-| `/` (`http://127.0.0.1:5173/`) | Main playable **Match the Figures 3D** game (launches on the 10-foot Start Screen). |
-| `/?gallery=1` (`http://127.0.0.1:5173/?gallery=1`) | **TV Figures Gallery** — opens the 10-foot D-pad-scrollable 75-figure gallery directly (`#1 Circle`–`#75 Gear Wheel`); also accessible anytime from **Game Menu → Figures Gallery**. |
+| `/` ([Live](https://dmytroch.github.io/match-the-figures-3d/) · `http://127.0.0.1:5173/`) | Main playable **Match the Figures 3D** game (launches on the 10-foot Start Screen). |
+| `/?gallery=1` ([Live](https://dmytroch.github.io/match-the-figures-3d/?gallery=1) · `http://127.0.0.1:5173/?gallery=1`) | **TV Figures Gallery** — opens the 10-foot D-pad-scrollable 75-figure gallery directly (`#1 Circle`–`#75 Gear Wheel`); also accessible anytime from **Game Menu → Figures Gallery**. |
 | `/favicon.svg` | Static vector browser tab icon (`public/favicon.svg`). |
 
 ### Standalone Store Artwork (On Disk)
@@ -60,6 +65,9 @@ An always-visible, **context-aware bottom legend** updates automatically to show
 
 ```text
 match-the-figures-3d/
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml            # CI verification (npm run verify) & automatic GitHub Pages deploy on push to main
 ├── index.html                          # Offline HTML5 entry shell (relative ./favicon.svg)
 ├── package.json                        # Scripts & devDependencies (0 runtime deps)
 ├── tsconfig.json                       # Strict TypeScript config (strict, noUncheckedIndexedAccess, ES2020)
