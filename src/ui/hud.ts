@@ -3,6 +3,9 @@ import type { BestRecord, GameSnapshot } from '../core/types';
 import type { UiMode, UiStateSnapshot } from '../input/focusManager';
 import { formatElapsedTime } from './formatTime';
 
+export const SUPPORT_QR_SRC = './buymeacoffee-qr.jpg';
+export const SUPPORT_BADGE_SRC = './buymeacoffee-badge.png';
+
 interface LegendEntry {
   readonly keyLabel: string;
   readonly actionLabel: string;
@@ -52,6 +55,7 @@ const LEGEND_BY_MODE: Readonly<Record<UiMode, readonly LegendEntry[]>> = {
 export class TvHud {
   public readonly headerEl: HTMLElement;
   public readonly legendEl: HTMLElement;
+  public readonly supportEl: HTMLElement;
 
   private readonly pairsValEl: HTMLElement;
   private readonly movesValEl: HTMLElement;
@@ -106,8 +110,35 @@ export class TvHud {
     legend.className = 'remote-legend';
     legend.setAttribute('aria-label', 'TV Remote Controls');
 
+    const supportCard = document.createElement('aside');
+    supportCard.className = 'support-qr-card';
+    supportCard.setAttribute('aria-label', 'Support the game via Buy Me a Coffee QR code');
+
+    const supportBadge = document.createElement('img');
+    supportBadge.className = 'support-qr-badge';
+    supportBadge.setAttribute('src', SUPPORT_BADGE_SRC);
+    supportBadge.setAttribute('alt', 'Buy Me a Coffee');
+
+    const qrFrame = document.createElement('div');
+    qrFrame.className = 'support-qr-frame';
+
+    const qrImg = document.createElement('img');
+    qrImg.className = 'support-qr-img';
+    qrImg.setAttribute('src', SUPPORT_QR_SRC);
+    qrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
+    qrFrame.appendChild(qrImg);
+
+    const supportCaption = document.createElement('p');
+    supportCaption.className = 'support-qr-caption';
+    supportCaption.textContent = 'Scan with your phone to support development';
+
+    supportCard.appendChild(supportBadge);
+    supportCard.appendChild(qrFrame);
+    supportCard.appendChild(supportCaption);
+
     this.headerEl = header;
     this.legendEl = legend;
+    this.supportEl = supportCard;
     this.pairsValEl = pairsItem.value;
     this.movesValEl = movesItem.value;
     this.timerValEl = timerItem.value;
@@ -144,6 +175,7 @@ export class TvHud {
   public updateUi(ui: UiStateSnapshot): void {
     this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
     this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
+    this.supportEl.classList.toggle('is-visible', ui.mode === 'playing');
 
     if (this.lastLegendMode !== ui.mode) {
       this.lastLegendMode = ui.mode;
@@ -154,6 +186,7 @@ export class TvHud {
   public destroy(): void {
     this.headerEl.innerHTML = '';
     this.legendEl.innerHTML = '';
+    this.supportEl.innerHTML = '';
   }
 
   private createStat(label: string): {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootstrapGame } from '../main';
 import { GameEngine } from '../core/gameEngine';
 import { FocusManager } from '../input/focusManager';
+import { SUPPORT_BADGE_SRC, SUPPORT_QR_SRC } from './hud';
 import { SUPPORT_EMAIL, TvModals } from './modals';
 
 class FakeClassList {
@@ -442,6 +443,40 @@ describe('App DOM & Wiring Integration', () => {
       el.classList.contains('modal-panel--menu'),
     )[0];
     expect(menuPanel).toBeDefined();
+
+    cleanup();
+  });
+
+  it('shows the Buy Me a Coffee support QR card on the left side during gameplay only', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    const supportCard = findAll(env.root, (el) =>
+      el.classList.contains('support-qr-card'),
+    )[0];
+    const badgeImg = findAll(env.root, (el) =>
+      el.classList.contains('support-qr-badge'),
+    )[0];
+    const qrImg = findAll(env.root, (el) => el.classList.contains('support-qr-img'))[0];
+
+    expect(supportCard).toBeDefined();
+    expect(badgeImg?.getAttribute('src')).toBe(SUPPORT_BADGE_SRC);
+    expect(qrImg?.getAttribute('src')).toBe(SUPPORT_QR_SRC);
+
+    // Hidden on Start screen
+    expect(supportCard?.classList.contains('is-visible')).toBe(false);
+
+    // Visible during gameplay
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(supportCard?.classList.contains('is-visible')).toBe(true);
+
+    // Hidden on Game Menu
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(supportCard?.classList.contains('is-visible')).toBe(false);
+
+    // Visible again after resuming gameplay
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(supportCard?.classList.contains('is-visible')).toBe(true);
 
     cleanup();
   });

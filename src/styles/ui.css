@@ -173,6 +173,71 @@
   padding: 16px 28px;
 }
 
+/* Gameplay Stage Shell (Centers 3D Cube & Anchors Left Support QR Card) */
+.game-stage-shell {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1152px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.support-qr-card {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 224px;
+  padding: 18px 18px 16px 18px;
+  background-color: rgba(31, 35, 43, 0.94);
+  border: 2px solid #595342;
+  border-radius: 18px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65),
+    0 0 24px rgba(255, 213, 79, 0.08);
+}
+
+.support-qr-card.is-visible {
+  display: block;
+}
+
+.support-qr-badge {
+  width: 184px;
+  height: auto;
+  display: block;
+  margin: 0 auto 14px auto;
+  border-radius: 10px;
+}
+
+.support-qr-frame {
+  width: 184px;
+  height: 184px;
+  margin: 0 auto 12px auto;
+  padding: 10px;
+  background-color: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.support-qr-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+}
+
+.support-qr-caption {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
 .modal-panel--start .modal-eyebrow {
   margin-bottom: 4px;
   font-size: 14px;
@@ -469,6 +534,33 @@
     font-size: 28px;
     padding: 18px 28px;
   }
+
+  .game-stage-shell {
+    max-width: 1640px;
+  }
+
+  .support-qr-card {
+    width: 288px;
+    padding: 24px 22px 20px 22px;
+  }
+
+  .support-qr-badge {
+    width: 236px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+  }
+
+  .support-qr-frame {
+    width: 236px;
+    height: 236px;
+    margin-bottom: 16px;
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .support-qr-caption {
+    font-size: 17px;
+  }
 }
 
 /* Narrow Window Fallback (< 1020px) so HUD stats never awkwardly wrap */
@@ -500,6 +592,35 @@
   .legend-key {
     font-size: 14px;
     padding: 2px 8px;
+  }
+
+  .support-qr-card {
+    width: 176px;
+    padding: 14px 12px;
+  }
+
+  .support-qr-badge {
+    width: 146px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+  }
+
+  .support-qr-frame {
+    width: 146px;
+    height: 146px;
+    margin-bottom: 8px;
+    padding: 8px;
+    border-radius: 10px;
+  }
+
+  .support-qr-caption {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 780px) {
+  .support-qr-card.is-visible {
+    display: none;
   }
 }
 

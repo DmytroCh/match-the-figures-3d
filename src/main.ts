@@ -133,12 +133,18 @@ export function bootstrapGame(
   root.innerHTML = '';
 
   const backdrop = createStageBackdrop();
+  const stageShellEl = document.createElement('div');
+  stageShellEl.className = 'game-stage-shell';
+
   const stageEl = document.createElement('main');
   stageEl.className = 'cube-stage';
 
+  stageShellEl.appendChild(hud.supportEl);
+  stageShellEl.appendChild(stageEl);
+
   root.appendChild(backdrop);
   root.appendChild(hud.headerEl);
-  root.appendChild(stageEl);
+  root.appendChild(stageShellEl);
   root.appendChild(hud.legendEl);
   root.appendChild(modals.scrimEl);
 
