@@ -8,6 +8,7 @@ import { GameEngine } from './core/gameEngine';
 import type { GameSnapshot } from './core/types';
 import { FocusManager } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
+import { GameAnalytics } from './platform/analytics';
 import { SafeStorage } from './platform/storage';
 import { exitTvApp } from './platform/tvExit';
 import { Css3DRenderer } from './renderer/css3dRenderer';
@@ -30,6 +31,8 @@ export function bootstrapGame(
 ): () => void {
   const storage = new SafeStorage();
   const savedSettings = storage.loadSettings();
+  const analytics = new GameAnalytics();
+  analytics.init();
 
   const engine = new GameEngine({ difficulty: savedSettings.difficulty });
   const renderer: GameRenderer = new Css3DRenderer();
@@ -39,6 +42,8 @@ export function bootstrapGame(
 
   let exitStatusMessage = '';
   let lastWinWasNewBest = false;
+  let roundActive = false;
+  let lastActiveSnapshot: GameSnapshot | null = null;
 
   const focusManager = new FocusManager({
     engine,
@@ -181,6 +186,18 @@ export function bootstrapGame(
     renderer.onEvent(event);
     switch (event.type) {
       case 'board_reset':
+        if (roundActive && lastActiveSnapshot) {
+          analytics.trackGameAbandon({
+            difficulty: lastActiveSnapshot.difficulty,
+            gridSize: lastActiveSnapshot.gridSize,
+            elapsedMs: lastActiveSnapshot.elapsedMs,
+            foundPairs: lastActiveSnapshot.foundPairs,
+            totalPairs: lastActiveSnapshot.totalPairs,
+            moves: lastActiveSnapshot.moves,
+          });
+        }
+        roundActive = false;
+        lastActiveSnapshot = null;
         lastWinWasNewBest = false;
         sound.resetStreak();
         break;
@@ -191,15 +208,31 @@ export function bootstrapGame(
         sound.playRotate();
         break;
       case 'card_opened':
+        if (!roundActive) {
+          roundActive = true;
+          analytics.trackGameStart({
+            difficulty: event.snapshot.difficulty,
+            gridSize: event.snapshot.gridSize,
+          });
+        }
+        lastActiveSnapshot = event.snapshot;
         sound.playFlip();
         break;
       case 'pair_matched':
+        if (roundActive) {
+          lastActiveSnapshot = event.snapshot;
+        }
         sound.playMatch();
         break;
       case 'pair_mismatched':
+        if (roundActive) {
+          lastActiveSnapshot = event.snapshot;
+        }
         sound.playMismatch();
         break;
       case 'game_won': {
+        roundActive = false;
+        lastActiveSnapshot = null;
         sound.playWin();
         const outcome = storage.recordResult(
           event.snapshot.difficulty,
@@ -207,11 +240,22 @@ export function bootstrapGame(
           event.snapshot.moves,
         );
         lastWinWasNewBest = outcome.isNewBest;
+        analytics.trackGameComplete({
+          difficulty: event.snapshot.difficulty,
+          gridSize: event.snapshot.gridSize,
+          elapsedMs: event.snapshot.elapsedMs,
+          moves: event.snapshot.moves,
+          isNewBest: outcome.isNewBest,
+        });
         focusManager.showWin();
         return;
       }
       case 'cards_closed':
       case 'paused':
+        if (roundActive) {
+          lastActiveSnapshot = event.snapshot;
+        }
+        break;
       case 'resumed':
         break;
     }
@@ -239,12 +283,31 @@ export function bootstrapGame(
   const handleResize = (): void => {
     renderer.resize(stageEl.clientWidth, stageEl.clientHeight);
   };
+  const handlePageHide = (): void => {
+    if (!roundActive) {
+      return;
+    }
+    const snap = engine.getSnapshot();
+    roundActive = false;
+    lastActiveSnapshot = null;
+    analytics.trackGameAbandon({
+      difficulty: snap.difficulty,
+      gridSize: snap.gridSize,
+      elapsedMs: snap.elapsedMs,
+      foundPairs: snap.foundPairs,
+      totalPairs: snap.totalPairs,
+      moves: snap.moves,
+      useBeacon: true,
+    });
+  };
   window.addEventListener('resize', handleResize);
+  window.addEventListener('pagehide', handlePageHide);
   handleResize();
 
   return () => {
     window.clearInterval(timerInterval);
     window.removeEventListener('resize', handleResize);
+    window.removeEventListener('pagehide', handlePageHide);
     unsubscribeEngine();
     unsubscribeFocus();
     unsubscribeRemote();
