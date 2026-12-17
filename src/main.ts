@@ -8,10 +8,14 @@ import { GameEngine } from './core/gameEngine';
 import type { GameSnapshot } from './core/types';
 import { FocusManager } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
-import { GameAnalytics } from './platform/analytics';
+import { GameAnalytics, isTouchMobilePlatform } from './platform/analytics';
 import { SafeStorage } from './platform/storage';
 import { exitTvApp } from './platform/tvExit';
-import { Css3DRenderer } from './renderer/css3dRenderer';
+import {
+  Css3DRenderer,
+  computeCubeLayout,
+  computeSupportLayout,
+} from './renderer/css3dRenderer';
 import type { GameRenderer } from './renderer/gameRenderer';
 import { createStageBackdrop } from './ui/backgroundBackdrop';
 import { TvHud } from './ui/hud';
@@ -38,7 +42,6 @@ export function bootstrapGame(
   const renderer: GameRenderer = new Css3DRenderer();
   const remote = new RemoteController();
   const sound = new SoundEngine({ enabled: savedSettings.soundEnabled });
-  const hud = new TvHud();
 
   let exitStatusMessage = '';
   let lastWinWasNewBest = false;
@@ -90,6 +93,19 @@ export function bootstrapGame(
     },
   });
 
+  const hud = new TvHud({
+    onOpenMenu: () => {
+      sound.unlock();
+      if (focusManager.getState().mode === 'playing') {
+        sound.playUiConfirm();
+        focusManager.openMenu();
+      }
+    },
+    onToggleSound: () => {
+      focusManager.toggleSound();
+    },
+  });
+
   const modals = new TvModals({
     onSelectStartDifficulty: (difficulty) => {
       focusManager.selectStartDifficulty(difficulty);
@@ -127,10 +143,27 @@ export function bootstrapGame(
     onActivateWinItem: (item) => {
       focusManager.activateWinItem(item);
     },
+    onBackdropClose: () => {
+      const mode = focusManager.getState().mode;
+      if (
+        mode === 'menu' ||
+        mode === 'gallery' ||
+        mode === 'contacts' ||
+        mode === 'confirm_exit'
+      ) {
+        focusManager.handleAction('back');
+      }
+    },
   });
 
   // --- Mount TV Layout ---
   root.innerHTML = '';
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const isTouchMobile = isTouchMobilePlatform(
+    nav?.userAgent ?? '',
+    typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0,
+  );
+  root.classList.toggle('is-touch-device', isTouchMobile);
 
   const backdrop = createStageBackdrop();
   const stageShellEl = document.createElement('div');
@@ -163,12 +196,17 @@ export function bootstrapGame(
   }
 
   function syncHud(snapshot: GameSnapshot = engine.getSnapshot()): void {
+    const ui = focusManager.getState();
     hud.updateGame(snapshot, storage.loadBestRecord(snapshot.difficulty));
-    hud.updateUi(focusManager.getState());
+    hud.updateUi(ui);
+    stageEl.classList.toggle('is-playing', ui.mode === 'playing');
   }
 
   const initialSnapshot = engine.getSnapshot();
   renderer.mount(stageEl, initialSnapshot, {
+    onPointerInteract: () => {
+      sound.unlock();
+    },
     onCardHover: (cardId) => {
       if (focusManager.getState().mode === 'playing') {
         engine.focusCardById(cardId);
@@ -181,6 +219,12 @@ export function bootstrapGame(
         if (engine.getFocusedCardId() === cardId) {
           engine.openFocusedCard();
         }
+      }
+    },
+    onCubeRotate: (direction) => {
+      sound.unlock();
+      if (focusManager.getState().mode === 'playing') {
+        engine.rotateCube(direction);
       }
     },
   });
@@ -287,7 +331,13 @@ export function bootstrapGame(
   }, 250);
 
   const handleResize = (): void => {
-    renderer.resize(stageEl.clientWidth, stageEl.clientHeight);
+    const stageW = stageEl.clientWidth || 1280;
+    const stageH = stageEl.clientHeight || 720;
+    renderer.resize(stageW, stageH);
+    const cubeLayout = computeCubeLayout(stageW, stageH);
+    hud.setSupportLayout(
+      computeSupportLayout(stageW, cubeLayout.cubeSizePx, cubeLayout.arrowOffsetPx),
+    );
   };
   const handlePageHide = (): void => {
     if (!roundActive) {
@@ -307,13 +357,22 @@ export function bootstrapGame(
     });
   };
   window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', handleResize);
   window.addEventListener('pagehide', handlePageHide);
+  const visualViewport = window.visualViewport;
+  if (visualViewport && typeof visualViewport.addEventListener === 'function') {
+    visualViewport.addEventListener('resize', handleResize);
+  }
   handleResize();
 
   return () => {
     window.clearInterval(timerInterval);
     window.removeEventListener('resize', handleResize);
+    window.removeEventListener('orientationchange', handleResize);
     window.removeEventListener('pagehide', handlePageHide);
+    if (visualViewport && typeof visualViewport.removeEventListener === 'function') {
+      visualViewport.removeEventListener('resize', handleResize);
+    }
     unsubscribeEngine();
     unsubscribeFocus();
     unsubscribeRemote();

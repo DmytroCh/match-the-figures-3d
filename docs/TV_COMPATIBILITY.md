@@ -13,7 +13,8 @@
 | **Samsung Tizen TV** | Chromium 56–94+ (Tizen 3.0+) | Back key `10009` (`Return`); exit via `tizen.application.getCurrentApplication().exit()`. |
 | **LG webOS TV** | Chromium 53–94+ (webOS 3.5+) | Back key `461`; Magic Remote pointer + D-pad hybrid. |
 | **Android TV / Fire TV WebView** | Chromium 60+ | Standard `Arrow*` / `Enter` / `Escape` / `BrowserBack`. |
-| **Desktop Browsers (Dev / Web)** | Modern Chrome / Edge / Firefox / Safari | Keyboard + mouse testing, baseline automated E2E QA. |
+| **Desktop Browsers (PC / Web)** | Modern Chrome / Edge / Firefox / Safari | Keyboard + mouse drag, on-screen rotation arrows, clickable HUD Menu/SFX, automated E2E QA. |
+| **Mobile & Tablet Browsers** | iOS Safari / iPadOS / Android Chrome | Touch swipe & 4 curved rotation arrows, tappable HUD Menu/SFX/QR toggle, responsive Chromium 53-safe Flexbox layout. |
 
 ---
 

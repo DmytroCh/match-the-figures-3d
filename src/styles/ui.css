@@ -5,34 +5,119 @@
 
 .hud-bar {
   position: relative;
-  z-index: 5;
+  z-index: 15;
   width: 100%;
   max-width: 1152px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 22px;
+  padding: 10px 18px;
   background-color: rgba(31, 35, 43, 0.94);
   border: 2px solid #3c4352;
   border-radius: 14px;
 }
 
+.hud-brand-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-right: 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .hud-brand {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   color: var(--color-text-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-brand.is-replaced {
+  display: none;
+}
+
+.hud-support-btn {
+  display: none;
+  align-items: center;
+  padding: 3px 8px 3px 4px;
+  background-color: #2b271c;
+  border: 1px solid #8a7846;
+  border-radius: 9px;
+  color: #ffe082;
+  font-family: var(--font-family-base);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.hud-support-btn.is-visible {
+  display: flex;
+}
+
+.hud-support-btn:hover,
+.hud-support-btn:active {
+  background-color: #3a3322;
+  border-color: #ffd54f;
+}
+
+.hud-support-btn-img {
+  height: 26px;
+  width: auto;
+  display: block;
+  border-radius: 6px;
+}
+
+.hud-support-chevron {
+  margin-left: 6px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.hud-support-popover {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: -2px;
+  margin-top: 8px;
+  z-index: 25;
+  width: 216px;
+  padding: 14px 14px 12px 14px;
+  background-color: rgba(27, 31, 39, 0.98);
+  border: 2px solid #8a7846;
+  border-radius: 16px;
+  text-align: center;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78);
+}
+
+.hud-support-popover.is-open {
+  display: block;
+}
+
+.hud-support-qr-frame {
+  width: 184px;
+  height: 184px;
+  margin: 0 auto 10px auto;
+  padding: 10px;
+  background-color: #ffffff;
+  border-radius: 12px;
 }
 
 .hud-stats {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .hud-stat {
-  margin-left: 20px;
-  font-size: 22px;
+  margin: 0 8px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -40,6 +125,10 @@
 
 .hud-stat:first-child {
   margin-left: 0;
+}
+
+.hud-stat:last-child {
+  margin-right: 0;
 }
 
 .hud-stat-value {
@@ -91,11 +180,42 @@
 .hud-badge--sound {
   color: #a5d6a7;
   border-color: #5c7a62;
+  cursor: pointer;
+}
+
+.hud-badge--sound:hover {
+  border-color: var(--color-focus-ring);
 }
 
 .hud-badge--sound.is-muted {
   color: var(--color-text-muted);
   border-color: #555a66;
+}
+
+.hud-menu-btn {
+  display: none;
+  margin-left: 12px;
+  padding: 5px 14px;
+  background-color: #323742;
+  border: 1px solid #8c93a3;
+  border-radius: 8px;
+  font-family: var(--font-family-base);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.hud-menu-btn.is-visible {
+  display: inline-block;
+}
+
+.hud-menu-btn:hover,
+.hud-menu-btn:active {
+  background-color: #3f4859;
+  border-color: var(--color-focus-accent);
 }
 
 /* Bottom TV Remote Legend (Always Visible Above Modals) */
@@ -157,6 +277,8 @@
 .modal-panel {
   width: 100%;
   max-width: 520px;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 20px 30px;
   background-color: var(--color-surface-dark);
   border: 3px solid #636b7b;
@@ -177,6 +299,8 @@
 .game-stage-shell {
   position: relative;
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   max-width: 1152px;
   display: flex;
@@ -207,18 +331,18 @@
 }
 
 .support-qr-badge {
-  width: 184px;
+  width: 100%;
   height: auto;
   display: block;
-  margin: 0 auto 14px auto;
+  margin: 0 auto 12px auto;
   border-radius: 10px;
 }
 
 .support-qr-frame {
   width: 184px;
   height: 184px;
-  margin: 0 auto 12px auto;
-  padding: 10px;
+  margin: 0 auto 10px auto;
+  padding: 8px;
   background-color: #ffffff;
   border-radius: 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
@@ -499,10 +623,11 @@
 
   .hud-stat {
     font-size: 28px;
-    margin-left: 30px;
+    margin: 0 15px;
   }
 
-  .hud-badge {
+  .hud-badge,
+  .hud-menu-btn {
     font-size: 22px;
     padding: 6px 16px;
   }
@@ -540,48 +665,61 @@
   }
 
   .support-qr-card {
-    width: 288px;
-    padding: 24px 22px 20px 22px;
+    padding: 22px 20px 18px 20px;
   }
 
   .support-qr-badge {
-    width: 236px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     border-radius: 12px;
   }
 
   .support-qr-frame {
-    width: 236px;
-    height: 236px;
-    margin-bottom: 16px;
-    padding: 14px;
+    margin-bottom: 14px;
+    padding: 12px;
     border-radius: 16px;
   }
 
   .support-qr-caption {
-    font-size: 17px;
+    font-size: 16px;
   }
 }
 
-/* Narrow Window Fallback (< 1020px) so HUD stats never awkwardly wrap */
-@media (max-width: 1020px) {
+/* Mid-width Desktop / Browser Pane Fallback (< 1180px) so HUD & Menu never overflow */
+@media (max-width: 1180px) {
   .hud-bar {
-    padding: 10px 14px;
+    flex-wrap: wrap;
+    padding: 8px 14px;
   }
 
   .hud-brand {
-    font-size: 18px;
-  }
-
-  .hud-stat {
-    margin-left: 12px;
     font-size: 17px;
   }
 
-  .hud-badge {
+  .hud-stats {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .hud-stat {
+    margin: 2px 7px;
+    font-size: 16px;
+  }
+
+  .hud-badges {
+    flex: 0 0 auto;
+    margin-left: 8px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
     margin-left: 8px;
     padding: 4px 10px;
-    font-size: 15px;
+    font-size: 14px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
   }
 
   .legend-item {
@@ -595,32 +733,11 @@
   }
 
   .support-qr-card {
-    width: 176px;
-    padding: 14px 12px;
-  }
-
-  .support-qr-badge {
-    width: 146px;
-    margin-bottom: 10px;
-    border-radius: 8px;
-  }
-
-  .support-qr-frame {
-    width: 146px;
-    height: 146px;
-    margin-bottom: 8px;
-    padding: 8px;
-    border-radius: 10px;
+    padding: 14px 14px 12px 14px;
   }
 
   .support-qr-caption {
     font-size: 12px;
-  }
-}
-
-@media (max-width: 780px) {
-  .support-qr-card.is-visible {
-    display: none;
   }
 }
 
@@ -771,5 +888,414 @@
 
   .gallery-label {
     font-size: 19px;
+  }
+}
+
+/* Portrait screens & touch phones/tablets: drop TV 5% overscan margins */
+@media (orientation: portrait) {
+  :root {
+    --safe-zone-x: 16px;
+    --safe-zone-y: 16px;
+  }
+}
+
+.is-touch-device {
+  --safe-zone-x: 16px;
+  --safe-zone-y: 16px;
+}
+
+.is-touch-device .remote-legend {
+  display: none;
+}
+
+/* Large portrait tablets (e.g., Surface Pro 10 960x1440, iPad Pro 13 1032x1376) */
+@media (min-width: 960px) and (max-width: 1599px) and (min-height: 900px) {
+  .hud-bar {
+    padding: 13px 16px;
+  }
+
+  .hud-support-btn {
+    padding: 4px 9px 4px 5px;
+  }
+
+  .hud-support-btn-img {
+    height: 32px;
+  }
+
+  .hud-support-chevron {
+    margin-left: 7px;
+    font-size: 14px;
+  }
+
+  .hud-stat {
+    margin: 0 9px;
+    font-size: 19px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 8px;
+    padding: 7px 12px;
+    font-size: 16px;
+  }
+}
+
+/* Tablet & Mobile Responsive Layout (Chromium 53+ safe Flexbox only) */
+@media (max-width: 959px) {
+  .hud-stat {
+    margin: 2px 6px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 900px) {
+  .gallery-slot {
+    width: 25%;
+  }
+}
+
+@media (max-width: 860px) {
+  .hud-bar {
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    border-radius: 12px;
+  }
+
+  .hud-brand-slot {
+    order: 1;
+    margin-right: 6px;
+  }
+
+  .hud-brand {
+    display: none;
+  }
+
+  .hud-support-btn {
+    padding: 3px 7px 3px 4px;
+  }
+
+  .hud-support-btn-img {
+    height: 26px;
+  }
+
+  .hud-support-chevron {
+    margin-left: 5px;
+    font-size: 12px;
+  }
+
+  .hud-badges {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 6px;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
+  }
+
+  .hud-stats {
+    order: 3;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .hud-stat {
+    margin: 2px 9px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 780px) {
+  :root,
+  .is-touch-device {
+    --safe-zone-x: 10px;
+    --safe-zone-y: 10px;
+  }
+
+  .hud-bar {
+    padding: 9px 10px;
+  }
+
+  .remote-legend {
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+
+  .legend-item {
+    margin: 2px 6px;
+    font-size: 12px;
+  }
+
+  .legend-key {
+    margin-right: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .modal-scrim {
+    padding: 16px 10px;
+  }
+
+  .modal-panel {
+    padding: 16px 16px;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+
+  .modal-panel--start {
+    padding: 14px 16px;
+  }
+
+  .modal-panel--start .modal-title--hero,
+  .modal-title--hero {
+    font-size: 26px;
+  }
+
+  .modal-title {
+    font-size: 24px;
+  }
+
+  .modal-subtitle,
+  .modal-panel--start .modal-subtitle,
+  .modal-panel--menu .modal-subtitle {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+
+  .modal-btn,
+  .modal-panel--menu .modal-btn {
+    padding: 10px 14px;
+    font-size: 17px;
+  }
+
+  .modal-btn--preset,
+  .modal-panel--start .modal-btn--preset {
+    flex-wrap: wrap;
+    padding: 9px 14px;
+  }
+
+  .modal-panel--start .preset-name,
+  .preset-name {
+    font-size: 17px;
+  }
+
+  .modal-panel--start .preset-meta,
+  .preset-meta {
+    font-size: 12px;
+  }
+
+  .modal-panel--start .preset-right,
+  .preset-right {
+    font-size: 13px;
+    margin-left: 8px;
+  }
+
+  .modal-actions--row .modal-btn {
+    min-width: 0;
+    flex: 1 1 0;
+    margin: 0 5px;
+    padding: 10px 10px;
+    font-size: 16px;
+  }
+
+  .win-summary {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .win-stat-card {
+    flex: 0 0 46%;
+    margin: 4px 2%;
+    padding: 10px 8px;
+  }
+
+  .win-stat-label {
+    font-size: 13px;
+  }
+
+  .win-stat-value {
+    font-size: 21px;
+  }
+
+  .contacts-email {
+    font-size: 18px;
+  }
+
+  .modal-panel--gallery {
+    padding: 14px 12px;
+  }
+
+  .gallery-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  .gallery-title {
+    font-size: 20px;
+    margin-right: 10px;
+  }
+
+  .gallery-active-readout {
+    font-size: 14px;
+  }
+
+  .gallery-back-btn {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+
+  .gallery-slot {
+    padding: 5px;
+  }
+
+  .gallery-item {
+    padding: 8px 6px;
+    border-radius: 9px;
+  }
+
+  .gallery-svg {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 6px;
+  }
+
+  .gallery-label {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 440px) {
+  .hud-bar {
+    padding: 9px 8px;
+  }
+
+  .hud-brand-slot {
+    margin-right: 4px;
+  }
+
+  .hud-support-btn {
+    padding: 3px 5px 3px 3px;
+  }
+
+  .hud-support-btn-img {
+    height: 23px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 4px;
+    padding: 6px 6px;
+    font-size: 13px;
+  }
+
+  .hud-stat {
+    margin: 2px 7px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 380px) {
+  .hud-bar {
+    padding: 8px 6px;
+  }
+
+  .hud-support-btn-img {
+    height: 20px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 3px;
+    padding: 5px 4px;
+    font-size: 12px;
+  }
+
+  .hud-stat {
+    margin: 1px 5px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .gallery-slot {
+    width: 33.3333%;
+  }
+}
+
+/* Short landscape viewports (phones held sideways): keep single compact centered HUD row */
+@media (max-height: 500px) {
+  :root,
+  .is-touch-device {
+    --safe-zone-x: 10px;
+    --safe-zone-y: 6px;
+  }
+
+  .hud-bar {
+    flex-wrap: nowrap;
+    padding: 6px 10px;
+  }
+
+  .hud-brand-slot {
+    order: 1;
+    margin-right: 8px;
+  }
+
+  .hud-brand,
+  .remote-legend {
+    display: none;
+  }
+
+  .hud-stats {
+    order: 2;
+    flex: 1 1 auto;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    justify-content: center;
+  }
+
+  .hud-badges {
+    order: 3;
+    margin-left: 8px;
+  }
+
+  .hud-support-btn-img {
+    height: 20px;
+  }
+
+  .hud-support-popover {
+    width: 186px;
+    padding: 10px;
+  }
+
+  .hud-support-qr-frame {
+    width: 156px;
+    height: 156px;
+    padding: 8px;
+  }
+
+  .hud-stat {
+    font-size: 13px;
+    margin: 0 6px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+
+  .modal-scrim {
+    padding: 10px 10px;
   }
 }

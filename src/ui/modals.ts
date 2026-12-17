@@ -7,7 +7,6 @@ import {
 import type { BestRecord, GameSnapshot } from '../core/types';
 import {
   CONFIRM_EXIT_ITEMS,
-  GALLERY_COLUMNS,
   MENU_ITEMS,
   WIN_MODAL_ITEMS,
   type ConfirmExitItemId,
@@ -32,6 +31,7 @@ export interface TvModalsCallbacks {
   readonly onActivateExitItem: (item: ConfirmExitItemId) => void;
   readonly onSelectWinItem: (item: WinModalItemId) => void;
   readonly onActivateWinItem: (item: WinModalItemId) => void;
+  readonly onBackdropClose?: () => void;
 }
 
 export interface ModalRenderContext {
@@ -107,6 +107,11 @@ export class TvModals {
     scrim.className = 'modal-scrim';
     scrim.setAttribute('role', 'dialog');
     scrim.setAttribute('aria-modal', 'true');
+    scrim.addEventListener('click', (event) => {
+      if (event && event.target === scrim) {
+        this.callbacks.onBackdropClose?.();
+      }
+    });
     this.scrimEl = scrim;
   }
 
@@ -393,12 +398,10 @@ export class TvModals {
     listEl.className = 'gallery-list';
 
     const cardEls: HTMLDivElement[] = [];
-    const slotWidthPct = `${(100 / GALLERY_COLUMNS).toFixed(4)}%`;
 
     for (const fig of FIGURE_CATALOG) {
       const slot = document.createElement('div');
       slot.className = 'gallery-slot';
-      slot.style.width = slotWidthPct;
 
       const card = document.createElement('div');
       card.className = 'gallery-item';
@@ -417,6 +420,9 @@ export class TvModals {
 
       const figIndex = fig.id;
       card.addEventListener('mouseenter', () => {
+        this.callbacks.onSelectGalleryIndex(figIndex);
+      });
+      card.addEventListener('click', () => {
         this.callbacks.onSelectGalleryIndex(figIndex);
       });
 

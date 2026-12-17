@@ -1,6 +1,7 @@
 import { getDifficultyPreset } from '../core/presets';
 import type { BestRecord, GameSnapshot } from '../core/types';
 import type { UiMode, UiStateSnapshot } from '../input/focusManager';
+import type { SupportLayout } from '../renderer/css3dRenderer';
 import { formatElapsedTime } from './formatTime';
 
 export const SUPPORT_QR_SRC = './buymeacoffee-qr.jpg';
@@ -49,6 +50,11 @@ const LEGEND_BY_MODE: Readonly<Record<UiMode, readonly LegendEntry[]>> = {
   ],
 };
 
+export interface TvHudCallbacks {
+  readonly onOpenMenu?: () => void;
+  readonly onToggleSound?: () => void;
+}
+
 /**
  * 10-Foot Smart TV Top HUD & Context-Aware Bottom Remote Legend.
  */
@@ -57,6 +63,11 @@ export class TvHud {
   public readonly legendEl: HTMLElement;
   public readonly supportEl: HTMLElement;
 
+  private readonly brandEl: HTMLElement;
+  private readonly hudSupportBtnEl: HTMLButtonElement;
+  private readonly hudSupportChevronEl: HTMLSpanElement;
+  private readonly hudSupportPopoverEl: HTMLDivElement;
+  private readonly supportQrFrameEl: HTMLDivElement;
   private readonly pairsValEl: HTMLElement;
   private readonly movesValEl: HTMLElement;
   private readonly timerValEl: HTMLElement;
@@ -64,17 +75,81 @@ export class TvHud {
   private readonly bestWrapEl: HTMLElement;
   private readonly diffBadgeEl: HTMLElement;
   private readonly soundBadgeEl: HTMLElement;
+  private readonly menuBtnEl: HTMLButtonElement;
 
   private lastLegendMode: UiMode | null = null;
   private lastFoundPairs = 0;
+  private isPlayingMode = false;
+  private supportLayout: SupportLayout = { placement: 'side', cardWidthPx: 224 };
+  private supportPopoverOpen = false;
+  private readonly handleOutsideClick: (event: MouseEvent) => void;
 
-  public constructor() {
+  public constructor(callbacks: TvHudCallbacks = {}) {
     const header = document.createElement('header');
     header.className = 'hud-bar';
+
+    const brandSlot = document.createElement('div');
+    brandSlot.className = 'hud-brand-slot';
 
     const brandEl = document.createElement('div');
     brandEl.className = 'hud-brand';
     brandEl.textContent = 'Match the Figures 3D';
+
+    const hudSupportBtn = document.createElement('button');
+    hudSupportBtn.type = 'button';
+    hudSupportBtn.className = 'hud-support-btn';
+    hudSupportBtn.setAttribute('tabindex', '-1');
+    hudSupportBtn.setAttribute('aria-label', 'Support the project via Buy Me a Coffee QR code');
+    hudSupportBtn.setAttribute('aria-expanded', 'false');
+
+    const hudSupportImg = document.createElement('img');
+    hudSupportImg.className = 'hud-support-btn-img';
+    hudSupportImg.setAttribute('src', SUPPORT_BADGE_SRC);
+    hudSupportImg.setAttribute('alt', 'Buy Me a Coffee');
+
+    const hudSupportChevron = document.createElement('span');
+    hudSupportChevron.className = 'hud-support-chevron';
+    hudSupportChevron.textContent = '▾';
+
+    hudSupportBtn.appendChild(hudSupportImg);
+    hudSupportBtn.appendChild(hudSupportChevron);
+
+    const hudSupportPopover = document.createElement('div');
+    hudSupportPopover.className = 'hud-support-popover';
+    hudSupportPopover.setAttribute('role', 'region');
+    hudSupportPopover.setAttribute('aria-label', 'Buy Me a Coffee QR code');
+
+    const popQrFrame = document.createElement('div');
+    popQrFrame.className = 'hud-support-qr-frame';
+
+    const popQrImg = document.createElement('img');
+    popQrImg.className = 'support-qr-img';
+    popQrImg.setAttribute('src', SUPPORT_QR_SRC);
+    popQrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
+    popQrFrame.appendChild(popQrImg);
+
+    const popCaption = document.createElement('p');
+    popCaption.className = 'support-qr-caption';
+    popCaption.textContent = 'Scan with your phone to support development';
+
+    hudSupportPopover.appendChild(popQrFrame);
+    hudSupportPopover.appendChild(popCaption);
+
+    hudSupportBtn.addEventListener('click', (event) => {
+      if (event && typeof event.stopPropagation === 'function') {
+        event.stopPropagation();
+      }
+      this.setSupportPopoverOpen(!this.supportPopoverOpen);
+    });
+
+    hudSupportPopover.addEventListener('click', (event) => {
+      if (event && typeof event.stopPropagation === 'function') {
+        event.stopPropagation();
+      }
+    });
+
+    brandSlot.appendChild(brandEl);
+    brandSlot.appendChild(hudSupportBtn);
 
     const statsEl = document.createElement('div');
     statsEl.className = 'hud-stats';
@@ -93,6 +168,22 @@ export class TvHud {
 
     const soundBadge = document.createElement('div');
     soundBadge.className = 'hud-badge hud-badge--sound';
+    soundBadge.setAttribute('role', 'button');
+    soundBadge.setAttribute('tabindex', '-1');
+    soundBadge.setAttribute('aria-label', 'Toggle sound effects');
+    soundBadge.addEventListener('click', () => {
+      callbacks.onToggleSound?.();
+    });
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'hud-menu-btn';
+    menuBtn.setAttribute('tabindex', '-1');
+    menuBtn.setAttribute('aria-label', 'Open Game Menu');
+    menuBtn.textContent = '☰ Menu';
+    menuBtn.addEventListener('click', () => {
+      callbacks.onOpenMenu?.();
+    });
 
     statsEl.appendChild(pairsItem.wrap);
     statsEl.appendChild(movesItem.wrap);
@@ -101,10 +192,12 @@ export class TvHud {
 
     badgesEl.appendChild(diffBadge);
     badgesEl.appendChild(soundBadge);
+    badgesEl.appendChild(menuBtn);
 
-    header.appendChild(brandEl);
+    header.appendChild(brandSlot);
     header.appendChild(statsEl);
     header.appendChild(badgesEl);
+    header.appendChild(hudSupportPopover);
 
     const legend = document.createElement('footer');
     legend.className = 'remote-legend';
@@ -139,6 +232,11 @@ export class TvHud {
     this.headerEl = header;
     this.legendEl = legend;
     this.supportEl = supportCard;
+    this.brandEl = brandEl;
+    this.hudSupportBtnEl = hudSupportBtn;
+    this.hudSupportChevronEl = hudSupportChevron;
+    this.hudSupportPopoverEl = hudSupportPopover;
+    this.supportQrFrameEl = qrFrame;
     this.pairsValEl = pairsItem.value;
     this.movesValEl = movesItem.value;
     this.timerValEl = timerItem.value;
@@ -146,6 +244,16 @@ export class TvHud {
     this.bestWrapEl = bestItem.wrap;
     this.diffBadgeEl = diffBadge;
     this.soundBadgeEl = soundBadge;
+    this.menuBtnEl = menuBtn;
+
+    this.handleOutsideClick = () => {
+      if (this.supportPopoverOpen) {
+        this.setSupportPopoverOpen(false);
+      }
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('click', this.handleOutsideClick);
+    }
   }
 
   public updateGame(snapshot: GameSnapshot, bestRecord: BestRecord | null): void {
@@ -175,7 +283,12 @@ export class TvHud {
   public updateUi(ui: UiStateSnapshot): void {
     this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
     this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
-    this.supportEl.classList.toggle('is-visible', ui.mode === 'playing');
+    this.isPlayingMode = ui.mode === 'playing';
+    this.menuBtnEl.classList.toggle('is-visible', this.isPlayingMode);
+    if (!this.isPlayingMode) {
+      this.setSupportPopoverOpen(false);
+    }
+    this.syncSupportPresentation();
 
     if (this.lastLegendMode !== ui.mode) {
       this.lastLegendMode = ui.mode;
@@ -183,10 +296,48 @@ export class TvHud {
     }
   }
 
+  public setSupportLayout(layout: SupportLayout): void {
+    this.supportLayout = layout;
+    if (layout.placement === 'side') {
+      this.setSupportPopoverOpen(false);
+      const widthPx = layout.cardWidthPx;
+      const qrSizePx = Math.max(120, widthPx - 36);
+      this.supportEl.style.width = `${String(widthPx)}px`;
+      this.supportQrFrameEl.style.width = `${String(qrSizePx)}px`;
+      this.supportQrFrameEl.style.height = `${String(qrSizePx)}px`;
+    } else {
+      this.supportEl.style.width = '';
+      this.supportQrFrameEl.style.width = '';
+      this.supportQrFrameEl.style.height = '';
+    }
+    this.syncSupportPresentation();
+  }
+
   public destroy(): void {
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.removeEventListener === 'function'
+    ) {
+      document.removeEventListener('click', this.handleOutsideClick);
+    }
     this.headerEl.innerHTML = '';
     this.legendEl.innerHTML = '';
     this.supportEl.innerHTML = '';
+  }
+
+  private setSupportPopoverOpen(open: boolean): void {
+    this.supportPopoverOpen = open;
+    this.hudSupportPopoverEl.classList.toggle('is-open', open);
+    this.hudSupportBtnEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+    this.hudSupportChevronEl.textContent = open ? '▴' : '▾';
+  }
+
+  private syncSupportPresentation(): void {
+    const showSide = this.isPlayingMode && this.supportLayout.placement === 'side';
+    const showHudToggle = this.isPlayingMode && this.supportLayout.placement === 'hud';
+    this.supportEl.classList.toggle('is-visible', showSide);
+    this.hudSupportBtnEl.classList.toggle('is-visible', showHudToggle);
+    this.brandEl.classList.toggle('is-replaced', showHudToggle);
   }
 
   private createStat(label: string): {

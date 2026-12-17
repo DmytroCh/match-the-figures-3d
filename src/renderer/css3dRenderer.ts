@@ -9,6 +9,7 @@ import {
 } from '../core/cubeMath';
 import type {
   CardState,
+  Direction,
   FaceId,
   GameEvent,
   GameSnapshot,
@@ -17,9 +18,149 @@ import type {
 import type { GameRenderer, RendererInteractionCallbacks } from './gameRenderer';
 
 const CUBE_ROTATION_DURATION_MS = 280;
-const MIN_CUBE_SIZE_PX = 260;
+const MIN_CUBE_SIZE_PX = 140;
 const MAX_CUBE_SIZE_PX = 540;
+const COMPACT_STAGE_WIDTH_PX = 780;
+const COMPACT_STAGE_HEIGHT_PX = 360;
+const DESKTOP_ARROW_BTN_PX = 44;
+const COMPACT_ARROW_BTN_PX = 38;
+const TILT_OVERHANG_RATIO = 0.115;
 const FOCUS_TILT_MAX_DEG = 12;
+const DEFAULT_SWIPE_THRESHOLD_PX = 30;
+const TOUCH_MOUSE_GUARD_MS = 600;
+const DRAG_CLICK_SUPPRESS_MS = 350;
+
+export const MIN_SUPPORT_CARD_WIDTH_PX = 168;
+const MAX_SUPPORT_CARD_WIDTH_720_PX = 224;
+const MAX_SUPPORT_CARD_WIDTH_1080_PX = 264;
+const SUPPORT_STAGE_GAP_PX = 16;
+
+export interface CubeLayout {
+  readonly cubeSizePx: number;
+  readonly arrowBtnSizePx: number;
+  readonly arrowOffsetPx: number;
+}
+
+export interface SupportLayout {
+  readonly placement: 'side' | 'hud';
+  readonly cardWidthPx: number;
+}
+
+/**
+ * Curved 3D orbital roll-arrow SVGs that visually communicate turning the 3D cube
+ * to an adjacent wall rather than stepping within the same flat face.
+ */
+const ROTATE_ICON_SVG: Readonly<Record<Direction, string>> = {
+  right:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 7 10 C 11 6, 17 6, 21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 6 15 C 10 21, 18 21, 22 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="17.5 14 22.5 14.5 20.5 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  left:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 21 10 C 17 6, 11 6, 7 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 22 15 C 18 21, 10 21, 6 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="10.5 14 5.5 14.5 7.5 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  up:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 18 7 C 22 11, 22 17, 18 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 13 22 C 7 18, 7 10, 13 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="8.5 7.5 13.5 5.5 14 10.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  down:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 18 21 C 22 17, 22 11, 18 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 13 6 C 7 10, 7 18, 13 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="8.5 20.5 13.5 22.5 14 17.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+};
+
+const ROTATE_CONTROLS: ReadonlyArray<{
+  readonly direction: Direction;
+  readonly label: string;
+}> = [
+  { direction: 'up', label: 'Rotate cube to top wall' },
+  { direction: 'down', label: 'Rotate cube to bottom wall' },
+  { direction: 'left', label: 'Rotate cube to left wall' },
+  { direction: 'right', label: 'Rotate cube to right wall' },
+];
+
+/**
+ * Maps a touch swipe or mouse drag vector (dx, dy) into the adjacent wall
+ * that rolls into view (physical cube rolling direction).
+ */
+export function classifySwipeDirection(
+  dx: number,
+  dy: number,
+  thresholdPx = DEFAULT_SWIPE_THRESHOLD_PX,
+): Direction | null {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < thresholdPx && absY < thresholdPx) {
+    return null;
+  }
+  if (absX >= absY) {
+    return dx < 0 ? 'right' : 'left';
+  }
+  return dy < 0 ? 'down' : 'up';
+}
+
+/**
+ * Solves cube size and rotation-arrow offsets so the tilted 3D cube (~11.5%
+ * perspective overhang at 12 deg) and all 4 rotation buttons always fit strictly
+ * inside the stage without overlapping the cube, HUD, or bottom legend.
+ */
+export function computeCubeLayout(width: number, height: number): CubeLayout {
+  const safeW = Math.max(240, width);
+  const safeH = Math.max(200, height);
+  const minDim = Math.min(safeW, safeH);
+  const isCompact = safeW < COMPACT_STAGE_WIDTH_PX || safeH < COMPACT_STAGE_HEIGHT_PX;
+  const arrowBtnSizePx = isCompact ? COMPACT_ARROW_BTN_PX : DESKTOP_ARROW_BTN_PX;
+  const edgeMarginPx = isCompact ? 6 : 10;
+  const minTiltGapPx = isCompact ? 12 : 16;
+
+  const rawCube = Math.floor(
+    (minDim - 2 * (arrowBtnSizePx + edgeMarginPx)) / (1 + 2 * TILT_OVERHANG_RATIO),
+  );
+  let cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, rawCube));
+  let tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
+  let arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
+
+  const overflow = cubeSizePx + 2 * arrowOffsetPx - (minDim - 2 * edgeMarginPx);
+  if (overflow > 0) {
+    cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, cubeSizePx - overflow);
+    tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
+    arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
+  }
+
+  return { cubeSizePx, arrowBtnSizePx, arrowOffsetPx };
+}
+
+/**
+ * Determines whether the Support QR card fits cleanly beside the cube + left
+ * rotation arrow without dropping below MIN_SUPPORT_CARD_WIDTH_PX; otherwise
+ * moves support into the top HUD as an expandable Buy Me a Coffee button.
+ */
+export function computeSupportLayout(
+  stageWidth: number,
+  cubeSizePx: number,
+  arrowOffsetPx: number,
+): SupportLayout {
+  const maxWidth =
+    stageWidth >= 1400 ? MAX_SUPPORT_CARD_WIDTH_1080_PX : MAX_SUPPORT_CARD_WIDTH_720_PX;
+  const leftSpace = Math.floor(
+    stageWidth / 2 - (cubeSizePx / 2 + arrowOffsetPx) - SUPPORT_STAGE_GAP_PX,
+  );
+  if (leftSpace < MIN_SUPPORT_CARD_WIDTH_PX) {
+    return { placement: 'hud', cardWidthPx: 0 };
+  }
+  return {
+    placement: 'side',
+    cardWidthPx: Math.min(maxWidth, leftSpace),
+  };
+}
 
 interface CardDomRefs {
   readonly root: HTMLDivElement;
@@ -62,6 +203,7 @@ export class Css3DRenderer implements GameRenderer {
   private container: HTMLElement | null = null;
   private callbacks: RendererInteractionCallbacks = {};
 
+  private frameEl: HTMLDivElement | null = null;
   private sceneEl: HTMLDivElement | null = null;
   private cameraEl: HTMLDivElement | null = null;
   private tiltEl: HTMLDivElement | null = null;
@@ -81,6 +223,12 @@ export class Css3DRenderer implements GameRenderer {
   private mismatchPreviewTimer: ReturnType<typeof setTimeout> | null = null;
   private mismatchClosingIds: readonly [string, string] | null = null;
   private focusedCardId: string | null = null;
+
+  private touchStartPoint: { readonly x: number; readonly y: number } | null = null;
+  private mouseStartPoint: { readonly x: number; readonly y: number } | null = null;
+  private lastTouchTimeMs = -Infinity;
+  private suppressClickUntilMs = -Infinity;
+  private detachStageListeners: (() => void) | null = null;
 
   public mount(
     container: HTMLElement,
@@ -119,17 +267,45 @@ export class Css3DRenderer implements GameRenderer {
       this.faceEls.set(face, faceEl);
     }
 
+    const frame = document.createElement('div');
+    frame.className = 'cube-frame';
+
     tilt.appendChild(pivot);
     camera.appendChild(tilt);
     scene.appendChild(camera);
-    container.innerHTML = '';
-    container.appendChild(scene);
+    frame.appendChild(scene);
 
+    for (const control of ROTATE_CONTROLS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cube-rotate-btn cube-rotate-btn--${control.direction}`;
+      btn.setAttribute('data-rotate-dir', control.direction);
+      btn.setAttribute('aria-label', control.label);
+      btn.setAttribute('tabindex', '-1');
+      btn.innerHTML = ROTATE_ICON_SVG[control.direction];
+
+      const dir = control.direction;
+      btn.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') {
+          event.stopPropagation();
+        }
+        this.callbacks.onPointerInteract?.();
+        this.callbacks.onCubeRotate?.(dir);
+      });
+
+      frame.appendChild(btn);
+    }
+
+    container.innerHTML = '';
+    container.appendChild(frame);
+
+    this.frameEl = frame;
     this.sceneEl = scene;
     this.cameraEl = camera;
     this.tiltEl = tilt;
     this.pivotEl = pivot;
 
+    this.attachStageGestureListeners(container);
     this.resize(container.clientWidth || 1280, container.clientHeight || 720);
     this.rebuildBoard(initial);
   }
@@ -185,10 +361,21 @@ export class Css3DRenderer implements GameRenderer {
       return;
     }
 
-    const safeW = Math.max(320, width);
-    const safeH = Math.max(240, height);
-    const computed = Math.floor(Math.min(safeW * 0.62, safeH * 0.72));
-    this.cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, computed));
+    const layout = computeCubeLayout(width, height);
+    this.cubeSizePx = layout.cubeSizePx;
+
+    if (this.frameEl) {
+      const btnHalf = Math.round(layout.arrowBtnSizePx / 2);
+      this.frameEl.style.setProperty?.(
+        '--cube-btn-size',
+        `${String(layout.arrowBtnSizePx)}px`,
+      );
+      this.frameEl.style.setProperty?.('--cube-btn-half', `-${String(btnHalf)}px`);
+      this.frameEl.style.setProperty?.(
+        '--cube-btn-offset',
+        `-${String(layout.arrowOffsetPx)}px`,
+      );
+    }
 
     const sizePx = `${String(this.cubeSizePx)}px`;
     const half = this.cubeSizePx / 2;
@@ -220,6 +407,10 @@ export class Css3DRenderer implements GameRenderer {
   public destroy(): void {
     this.cancelRotationAnimation();
     this.clearMismatchState();
+    this.detachStageListeners?.();
+    this.detachStageListeners = null;
+    this.touchStartPoint = null;
+    this.mouseStartPoint = null;
     this.faceEls.clear();
     this.coreFaceEls.clear();
     this.cardRefs.clear();
@@ -229,6 +420,7 @@ export class Css3DRenderer implements GameRenderer {
       this.container.innerHTML = '';
     }
     this.container = null;
+    this.frameEl = null;
     this.sceneEl = null;
     this.cameraEl = null;
     this.tiltEl = null;
@@ -283,12 +475,18 @@ export class Css3DRenderer implements GameRenderer {
       innerEl.appendChild(figureEl);
       cardEl.appendChild(innerEl);
 
-      // Optional pointer support for desktop / LG Magic Remote without breaking D-pad
+      // Optional pointer support for desktop / mobile / LG Magic Remote without breaking D-pad
       const cardId = card.id;
       cardEl.addEventListener('mouseenter', () => {
+        if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+          return;
+        }
         this.callbacks.onCardHover?.(cardId);
       });
       cardEl.addEventListener('click', () => {
+        if (Date.now() < this.suppressClickUntilMs) {
+          return;
+        }
         this.callbacks.onCardActivate?.(cardId);
       });
 
@@ -497,5 +695,80 @@ export class Css3DRenderer implements GameRenderer {
       FOCUS_TILT_MAX_DEG,
     );
     this.tiltEl.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
+  }
+
+  private attachStageGestureListeners(container: HTMLElement): void {
+    const onTouchStart = (event: TouchEvent): void => {
+      const touch = event.touches?.[0];
+      if (!touch) {
+        return;
+      }
+      this.lastTouchTimeMs = Date.now();
+      this.touchStartPoint = { x: touch.clientX, y: touch.clientY };
+      this.callbacks.onPointerInteract?.();
+    };
+
+    const onTouchEnd = (event: TouchEvent): void => {
+      this.lastTouchTimeMs = Date.now();
+      const start = this.touchStartPoint;
+      this.touchStartPoint = null;
+      const touch = event.changedTouches?.[0];
+      if (!start || !touch) {
+        return;
+      }
+      const dir = classifySwipeDirection(touch.clientX - start.x, touch.clientY - start.y);
+      if (dir) {
+        this.suppressClickUntilMs = Date.now() + DRAG_CLICK_SUPPRESS_MS;
+        this.callbacks.onCubeRotate?.(dir);
+      }
+    };
+
+    const onTouchCancel = (): void => {
+      this.touchStartPoint = null;
+    };
+
+    const onMouseDown = (event: MouseEvent): void => {
+      if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+        return;
+      }
+      if (typeof event.button === 'number' && event.button !== 0) {
+        return;
+      }
+      this.mouseStartPoint = { x: event.clientX, y: event.clientY };
+      this.callbacks.onPointerInteract?.();
+    };
+
+    const onMouseUp = (event: MouseEvent): void => {
+      const start = this.mouseStartPoint;
+      this.mouseStartPoint = null;
+      if (!start) {
+        return;
+      }
+      const dir = classifySwipeDirection(event.clientX - start.x, event.clientY - start.y);
+      if (dir) {
+        this.suppressClickUntilMs = Date.now() + DRAG_CLICK_SUPPRESS_MS;
+        this.callbacks.onCubeRotate?.(dir);
+      }
+    };
+
+    const onMouseLeave = (): void => {
+      this.mouseStartPoint = null;
+    };
+
+    container.addEventListener('touchstart', onTouchStart);
+    container.addEventListener('touchend', onTouchEnd);
+    container.addEventListener('touchcancel', onTouchCancel);
+    container.addEventListener('mousedown', onMouseDown);
+    container.addEventListener('mouseup', onMouseUp);
+    container.addEventListener('mouseleave', onMouseLeave);
+
+    this.detachStageListeners = () => {
+      container.removeEventListener('touchstart', onTouchStart);
+      container.removeEventListener('touchend', onTouchEnd);
+      container.removeEventListener('touchcancel', onTouchCancel);
+      container.removeEventListener('mousedown', onMouseDown);
+      container.removeEventListener('mouseup', onMouseUp);
+      container.removeEventListener('mouseleave', onMouseLeave);
+    };
   }
 }

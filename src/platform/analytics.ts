@@ -120,6 +120,22 @@ export function detectTvPlatform(userAgent: string): TvPlatform {
 }
 
 /**
+ * Returns true for smartphones and tablets (including iPadOS 13+ desktop-spoofed
+ * Safari and Android tablets) while strictly excluding all Smart TVs and PC desktops.
+ */
+export function isTouchMobilePlatform(userAgent: string, maxTouchPoints = 0): boolean {
+  const platform = detectTvPlatform(userAgent);
+  if (platform === 'mobile') {
+    return true;
+  }
+  if (platform !== 'desktop' || maxTouchPoints <= 1) {
+    return false;
+  }
+  const ua = userAgent.toLowerCase();
+  return ua.indexOf('macintosh') !== -1 || ua.indexOf('android') !== -1;
+}
+
+/**
  * Trims User-Agent to GA4's 100-character custom string parameter limit.
  */
 export function trimUserAgent(userAgent: string): string {

@@ -71,7 +71,7 @@ class FakeElement {
   public scrollTop = 0;
 
   private readonly attrs = new Map<string, string>();
-  private readonly listeners = new Map<string, Array<() => void>>();
+  private readonly listeners = new Map<string, Array<(event?: unknown) => void>>();
   private rawHtml = '';
 
   public constructor(tagName: string) {
@@ -109,19 +109,30 @@ class FakeElement {
     return this.attrs.get(name) ?? null;
   }
 
-  public addEventListener(event: string, listener: () => void): void {
+  public addEventListener(event: string, listener: (event?: unknown) => void): void {
     const list = this.listeners.get(event) ?? [];
     list.push(listener);
     this.listeners.set(event, list);
   }
 
-  public trigger(event: string): void {
+  public removeEventListener(event: string, listener: (event?: unknown) => void): void {
     const list = this.listeners.get(event);
     if (!list) {
       return;
     }
-    for (const listener of list) {
-      listener();
+    const idx = list.indexOf(listener);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+    }
+  }
+
+  public trigger(event: string, payload?: unknown): void {
+    const list = this.listeners.get(event);
+    if (!list) {
+      return;
+    }
+    for (const listener of [...list]) {
+      listener(payload);
     }
   }
 }
@@ -147,10 +158,12 @@ interface TestDomEnv {
   readonly root: FakeElement;
   readonly startedOscillators: number[];
   readonly dispatchKeyDown: (event: { key?: string; keyCode?: number }) => void;
+  readonly dispatchResize: () => void;
 }
 
 function installFakeBrowserEnv(): TestDomEnv {
   const keyListeners = new Set<(event: KeyboardEvent) => void>();
+  const resizeListeners = new Set<() => void>();
   const storageMap = new Map<string, string>();
   const startedOscillators: number[] = [];
 
@@ -229,6 +242,8 @@ function installFakeBrowserEnv(): TestDomEnv {
     addEventListener: (type: string, listener: (event: KeyboardEvent) => void): void => {
       if (type === 'keydown') {
         keyListeners.add(listener);
+      } else if (type === 'resize') {
+        resizeListeners.add(listener as unknown as () => void);
       }
     },
     removeEventListener: (
@@ -237,6 +252,8 @@ function installFakeBrowserEnv(): TestDomEnv {
     ): void => {
       if (type === 'keydown') {
         keyListeners.delete(listener);
+      } else if (type === 'resize') {
+        resizeListeners.delete(listener as unknown as () => void);
       }
     },
     setInterval: (): number => 1,
@@ -256,6 +273,11 @@ function installFakeBrowserEnv(): TestDomEnv {
     dispatchKeyDown: (event) => {
       for (const listener of keyListeners) {
         listener(event as unknown as KeyboardEvent);
+      }
+    },
+    dispatchResize: () => {
+      for (const listener of resizeListeners) {
+        listener();
       }
     },
   };
@@ -302,13 +324,17 @@ describe('App DOM & Wiring Integration', () => {
     const env = installFakeBrowserEnv();
     const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
 
-    const startButtonsBefore = findAll(env.root, (el) => el.tagName === 'BUTTON');
+    const startButtonsBefore = findAll(env.root, (el) =>
+      el.classList.contains('modal-btn--preset'),
+    );
     expect(startButtonsBefore).toHaveLength(4);
     expect(startButtonsBefore[0]?.classList.contains('is-focused')).toBe(true);
 
     // Arrow move keeps the exact same button DOM elements mounted (preserving CSS transitions)
     env.dispatchKeyDown({ key: 'ArrowDown' });
-    const startButtonsAfter = findAll(env.root, (el) => el.tagName === 'BUTTON');
+    const startButtonsAfter = findAll(env.root, (el) =>
+      el.classList.contains('modal-btn--preset'),
+    );
     expect(startButtonsAfter[0]).toBe(startButtonsBefore[0]);
     expect(startButtonsAfter[1]).toBe(startButtonsBefore[1]);
     expect(startButtonsAfter[1]?.classList.contains('is-focused')).toBe(true);
@@ -477,6 +503,182 @@ describe('App DOM & Wiring Integration', () => {
     // Visible again after resuming gameplay
     env.dispatchKeyDown({ key: 'Escape' });
     expect(supportCard?.classList.contains('is-visible')).toBe(true);
+
+    cleanup();
+  });
+
+  it('rotates the cube via on-screen rotation arrows and touch/mouse swipes without flipping cards during a drag', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    const stage = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    const rotateBtns = findAll(env.root, (el) =>
+      el.classList.contains('cube-rotate-btn'),
+    );
+    expect(rotateBtns).toHaveLength(4);
+
+    // Not interactive on Start screen
+    expect(stage.classList.contains('is-playing')).toBe(false);
+    const rightBtn = rotateBtns.find(
+      (el) => el.getAttribute('data-rotate-dir') === 'right',
+    )!;
+    rightBtn.trigger('click', { stopPropagation: () => undefined });
+    const activeFaceOnStart = findAll(env.root, (el) =>
+      el.classList.contains('is-active-face'),
+    )[0];
+    expect(activeFaceOnStart?.getAttribute('data-face')).toBe('front');
+
+    // Start game -> arrows become active and rotate the cube directly
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(stage.classList.contains('is-playing')).toBe(true);
+
+    rightBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('right');
+
+    // Mouse drag right rolls left back to front wall and suppresses trailing card click
+    stage.trigger('mousedown', { button: 0, clientX: 100, clientY: 200 });
+    stage.trigger('mouseup', { clientX: 200, clientY: 205 });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('front');
+
+    const frontCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'front-0-0',
+    )[0]!;
+    frontCard.trigger('click');
+    expect(frontCard.classList.contains('is-open')).toBe(false);
+
+    // Touch swipe up rolls bottom face into view and suppresses trailing synthetic click
+    stage.trigger('touchstart', { touches: [{ clientX: 200, clientY: 300 }] });
+    stage.trigger('touchend', { changedTouches: [{ clientX: 205, clientY: 180 }] });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('bottom');
+
+    const bottomCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'bottom-0-0',
+    )[0]!;
+    bottomCard.trigger('click');
+    expect(bottomCard.classList.contains('is-open')).toBe(false);
+
+    // Synthetic mouseenter immediately after touch is ignored (prevents double hover+flip sound)
+    const otherBottomCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'bottom-1-1',
+    )[0]!;
+    env.startedOscillators.length = 0;
+    otherBottomCard.trigger('mouseenter');
+    expect(env.startedOscillators).toHaveLength(0);
+
+    cleanup();
+  });
+
+  it('opens Game Menu and toggles SFX directly from clickable HUD controls on desktop and mobile', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    const menuBtn = findAll(env.root, (el) => el.classList.contains('hud-menu-btn'))[0];
+    const soundBadge = findAll(env.root, (el) =>
+      el.classList.contains('hud-badge--sound'),
+    )[0];
+
+    expect(menuBtn).toBeDefined();
+    expect(soundBadge).toBeDefined();
+    // Menu button hidden on Start screen, visible during gameplay
+    expect(menuBtn?.classList.contains('is-visible')).toBe(false);
+
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(menuBtn?.classList.contains('is-visible')).toBe(true);
+
+    // Clicking SFX badge mutes and unmutes sound
+    expect(soundBadge?.textContent).toBe('SFX: On');
+    soundBadge?.trigger('click');
+    expect(soundBadge?.textContent).toBe('SFX: Off');
+    soundBadge?.trigger('click');
+    expect(soundBadge?.textContent).toBe('SFX: On');
+
+    // Clicking Menu button opens the Game Menu modal
+    menuBtn?.trigger('click');
+    const menuPanel = findAll(env.root, (el) =>
+      el.classList.contains('modal-panel--menu'),
+    )[0];
+    expect(menuPanel).toBeDefined();
+
+    // Clicking modal scrim backdrop closes the Game Menu and returns to playing
+    const scrim = findAll(env.root, (el) => el.classList.contains('modal-scrim'))[0]!;
+    scrim.trigger('click', { target: scrim });
+    expect(scrim.classList.contains('is-visible')).toBe(false);
+
+    cleanup();
+  });
+
+  it('moves Buy Me a Coffee into the top HUD as an expandable QR toggle when side space is too small and renders SVG rotation icons', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    // Start playing
+    env.dispatchKeyDown({ key: 'Enter' });
+
+    // Rotation arrows render crisp curved SVG icons (not flat text triangles)
+    const rotateBtns = findAll(env.root, (el) =>
+      el.classList.contains('cube-rotate-btn'),
+    );
+    expect(rotateBtns).toHaveLength(4);
+    for (const btn of rotateBtns) {
+      expect(btn.innerHTML).toContain('<svg');
+    }
+
+    // Shrink stage to narrow mobile/pane width and trigger window resize
+    const stageEl = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    stageEl.clientWidth = 370;
+    stageEl.clientHeight = 620;
+    const supportCard = findAll(env.root, (el) =>
+      el.classList.contains('support-qr-card'),
+    )[0]!;
+    const hudBrand = findAll(env.root, (el) => el.classList.contains('hud-brand'))[0]!;
+    const hudSupportBtn = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-btn'),
+    )[0]!;
+    const hudSupportPopover = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-popover'),
+    )[0]!;
+
+    expect(hudSupportBtn).toBeDefined();
+    expect(hudSupportPopover).toBeDefined();
+    // Popover is anchored directly to .hud-bar so its left edge stays flush with the header menu
+    expect(hudSupportPopover.parentElement?.classList.contains('hud-bar')).toBe(true);
+
+    // Simulate resize event on fake window
+    env.dispatchResize();
+
+    // Side card hidden, brand swapped for Buy Me a Coffee button
+    expect(supportCard.classList.contains('is-visible')).toBe(false);
+    expect(hudBrand.classList.contains('is-replaced')).toBe(true);
+    expect(hudSupportBtn.classList.contains('is-visible')).toBe(true);
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+
+    // Click Buy Me a Coffee button -> expands QR popover; click again -> collapses
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+
+    // Opening Game Menu collapses an expanded QR popover automatically
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
 
     cleanup();
   });

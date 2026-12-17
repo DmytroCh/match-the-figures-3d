@@ -1,10 +1,12 @@
-import type { GameEvent, GameSnapshot } from '../core/types';
+import type { Direction, GameEvent, GameSnapshot } from '../core/types';
 
 export type RendererKind = 'css3d' | 'canvas' | 'webgl';
 
 export interface RendererInteractionCallbacks {
   readonly onCardHover?: (cardId: string) => void;
   readonly onCardActivate?: (cardId: string) => void;
+  readonly onCubeRotate?: (direction: Direction) => void;
+  readonly onPointerInteract?: () => void;
 }
 
 /**
