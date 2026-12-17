@@ -908,40 +908,40 @@
   display: none;
 }
 
-/* Large portrait tablets (e.g., iPad Pro 13 1032x1376): proportional, comfortable tap-target HUD */
-@media (min-width: 1020px) and (max-width: 1599px) and (min-height: 900px) {
+/* Large portrait tablets (e.g., Surface Pro 10 960x1440, iPad Pro 13 1032x1376) */
+@media (min-width: 960px) and (max-width: 1599px) and (min-height: 900px) {
   .hud-bar {
-    padding: 14px 20px;
+    padding: 13px 16px;
   }
 
   .hud-support-btn {
-    padding: 4px 10px 4px 5px;
+    padding: 4px 9px 4px 5px;
   }
 
   .hud-support-btn-img {
-    height: 34px;
+    height: 32px;
   }
 
   .hud-support-chevron {
-    margin-left: 8px;
-    font-size: 15px;
+    margin-left: 7px;
+    font-size: 14px;
   }
 
   .hud-stat {
-    margin: 0 10px;
-    font-size: 20px;
+    margin: 0 9px;
+    font-size: 19px;
   }
 
   .hud-badge,
   .hud-menu-btn {
-    margin-left: 10px;
-    padding: 7px 14px;
-    font-size: 17px;
+    margin-left: 8px;
+    padding: 7px 12px;
+    font-size: 16px;
   }
 }
 
 /* Tablet & Mobile Responsive Layout (Chromium 53+ safe Flexbox only) */
-@media (max-width: 960px) {
+@media (max-width: 959px) {
   .hud-stat {
     margin: 2px 6px;
     font-size: 15px;
