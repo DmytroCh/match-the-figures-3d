@@ -18,27 +18,73 @@ import type {
 import type { GameRenderer, RendererInteractionCallbacks } from './gameRenderer';
 
 const CUBE_ROTATION_DURATION_MS = 280;
-const MIN_TV_CUBE_SIZE_PX = 260;
-const MIN_COMPACT_CUBE_SIZE_PX = 150;
+const MIN_CUBE_SIZE_PX = 140;
 const MAX_CUBE_SIZE_PX = 540;
 const COMPACT_STAGE_WIDTH_PX = 780;
 const COMPACT_STAGE_HEIGHT_PX = 360;
-const ARROW_RESERVE_X_PX = 108;
-const ARROW_RESERVE_Y_PX = 108;
+const DESKTOP_ARROW_BTN_PX = 44;
+const COMPACT_ARROW_BTN_PX = 38;
+const TILT_OVERHANG_RATIO = 0.115;
 const FOCUS_TILT_MAX_DEG = 12;
 const DEFAULT_SWIPE_THRESHOLD_PX = 30;
 const TOUCH_MOUSE_GUARD_MS = 600;
 const DRAG_CLICK_SUPPRESS_MS = 350;
 
+export const MIN_SUPPORT_CARD_WIDTH_PX = 168;
+const MAX_SUPPORT_CARD_WIDTH_720_PX = 224;
+const MAX_SUPPORT_CARD_WIDTH_1080_PX = 264;
+const SUPPORT_STAGE_GAP_PX = 16;
+
+export interface CubeLayout {
+  readonly cubeSizePx: number;
+  readonly arrowBtnSizePx: number;
+  readonly arrowOffsetPx: number;
+}
+
+export interface SupportLayout {
+  readonly placement: 'side' | 'hud';
+  readonly cardWidthPx: number;
+}
+
+/**
+ * Curved 3D orbital roll-arrow SVGs that visually communicate turning the 3D cube
+ * to an adjacent wall rather than stepping within the same flat face.
+ */
+const ROTATE_ICON_SVG: Readonly<Record<Direction, string>> = {
+  right:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 7 10 C 11 6, 17 6, 21 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 6 15 C 10 21, 18 21, 22 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="17.5 14 22.5 14.5 20.5 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  left:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 21 10 C 17 6, 11 6, 7 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 22 15 C 18 21, 10 21, 6 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="10.5 14 5.5 14.5 7.5 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  up:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 18 7 C 22 11, 22 17, 18 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 13 22 C 7 18, 7 10, 13 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="8.5 7.5 13.5 5.5 14 10.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+  down:
+    '<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">' +
+    '<path d="M 18 21 C 22 17, 22 11, 18 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38"/>' +
+    '<path d="M 13 6 C 7 10, 7 18, 13 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+    '<polyline points="8.5 20.5 13.5 22.5 14 17.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>',
+};
+
 const ROTATE_CONTROLS: ReadonlyArray<{
   readonly direction: Direction;
-  readonly symbol: string;
   readonly label: string;
 }> = [
-  { direction: 'up', symbol: '▲', label: 'Rotate cube up' },
-  { direction: 'down', symbol: '▼', label: 'Rotate cube down' },
-  { direction: 'left', symbol: '◀', label: 'Rotate cube left' },
-  { direction: 'right', symbol: '▶', label: 'Rotate cube right' },
+  { direction: 'up', label: 'Rotate cube to top wall' },
+  { direction: 'down', label: 'Rotate cube to bottom wall' },
+  { direction: 'left', label: 'Rotate cube to left wall' },
+  { direction: 'right', label: 'Rotate cube to right wall' },
 ];
 
 /**
@@ -62,21 +108,58 @@ export function classifySwipeDirection(
 }
 
 /**
- * Computes cube edge size in pixels.
- * Preserves exact 10-foot Smart TV proportions on wide/tall viewports (>= 780x360)
- * while reserving margin for on-screen rotation arrows on compact mobile screens.
+ * Solves cube size and rotation-arrow offsets so the tilted 3D cube (~11.5%
+ * perspective overhang at 12 deg) and all 4 rotation buttons always fit strictly
+ * inside the stage without overlapping the cube, HUD, or bottom legend.
  */
-export function computeCubeSizePx(width: number, height: number): number {
+export function computeCubeLayout(width: number, height: number): CubeLayout {
   const safeW = Math.max(240, width);
   const safeH = Math.max(200, height);
-  if (safeW >= COMPACT_STAGE_WIDTH_PX && safeH >= COMPACT_STAGE_HEIGHT_PX) {
-    const computed = Math.floor(Math.min(safeW * 0.62, safeH * 0.72));
-    return Math.max(MIN_TV_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, computed));
-  }
-  const available = Math.floor(
-    Math.min(safeW - ARROW_RESERVE_X_PX, safeH - ARROW_RESERVE_Y_PX),
+  const minDim = Math.min(safeW, safeH);
+  const isCompact = safeW < COMPACT_STAGE_WIDTH_PX || safeH < COMPACT_STAGE_HEIGHT_PX;
+  const arrowBtnSizePx = isCompact ? COMPACT_ARROW_BTN_PX : DESKTOP_ARROW_BTN_PX;
+  const edgeMarginPx = isCompact ? 6 : 10;
+  const minTiltGapPx = isCompact ? 12 : 16;
+
+  const rawCube = Math.floor(
+    (minDim - 2 * (arrowBtnSizePx + edgeMarginPx)) / (1 + 2 * TILT_OVERHANG_RATIO),
   );
-  return Math.max(MIN_COMPACT_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, available));
+  let cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, rawCube));
+  let tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
+  let arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
+
+  const overflow = cubeSizePx + 2 * arrowOffsetPx - (minDim - 2 * edgeMarginPx);
+  if (overflow > 0) {
+    cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, cubeSizePx - overflow);
+    tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
+    arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
+  }
+
+  return { cubeSizePx, arrowBtnSizePx, arrowOffsetPx };
+}
+
+/**
+ * Determines whether the Support QR card fits cleanly beside the cube + left
+ * rotation arrow without dropping below MIN_SUPPORT_CARD_WIDTH_PX; otherwise
+ * moves support into the top HUD as an expandable Buy Me a Coffee button.
+ */
+export function computeSupportLayout(
+  stageWidth: number,
+  cubeSizePx: number,
+  arrowOffsetPx: number,
+): SupportLayout {
+  const maxWidth =
+    stageWidth >= 1400 ? MAX_SUPPORT_CARD_WIDTH_1080_PX : MAX_SUPPORT_CARD_WIDTH_720_PX;
+  const leftSpace = Math.floor(
+    stageWidth / 2 - (cubeSizePx / 2 + arrowOffsetPx) - SUPPORT_STAGE_GAP_PX,
+  );
+  if (leftSpace < MIN_SUPPORT_CARD_WIDTH_PX) {
+    return { placement: 'hud', cardWidthPx: 0 };
+  }
+  return {
+    placement: 'side',
+    cardWidthPx: Math.min(maxWidth, leftSpace),
+  };
 }
 
 interface CardDomRefs {
@@ -120,6 +203,7 @@ export class Css3DRenderer implements GameRenderer {
   private container: HTMLElement | null = null;
   private callbacks: RendererInteractionCallbacks = {};
 
+  private frameEl: HTMLDivElement | null = null;
   private sceneEl: HTMLDivElement | null = null;
   private cameraEl: HTMLDivElement | null = null;
   private tiltEl: HTMLDivElement | null = null;
@@ -198,7 +282,7 @@ export class Css3DRenderer implements GameRenderer {
       btn.setAttribute('data-rotate-dir', control.direction);
       btn.setAttribute('aria-label', control.label);
       btn.setAttribute('tabindex', '-1');
-      btn.textContent = control.symbol;
+      btn.innerHTML = ROTATE_ICON_SVG[control.direction];
 
       const dir = control.direction;
       btn.addEventListener('click', (event) => {
@@ -215,6 +299,7 @@ export class Css3DRenderer implements GameRenderer {
     container.innerHTML = '';
     container.appendChild(frame);
 
+    this.frameEl = frame;
     this.sceneEl = scene;
     this.cameraEl = camera;
     this.tiltEl = tilt;
@@ -276,7 +361,21 @@ export class Css3DRenderer implements GameRenderer {
       return;
     }
 
-    this.cubeSizePx = computeCubeSizePx(width, height);
+    const layout = computeCubeLayout(width, height);
+    this.cubeSizePx = layout.cubeSizePx;
+
+    if (this.frameEl) {
+      const btnHalf = Math.round(layout.arrowBtnSizePx / 2);
+      this.frameEl.style.setProperty?.(
+        '--cube-btn-size',
+        `${String(layout.arrowBtnSizePx)}px`,
+      );
+      this.frameEl.style.setProperty?.('--cube-btn-half', `-${String(btnHalf)}px`);
+      this.frameEl.style.setProperty?.(
+        '--cube-btn-offset',
+        `-${String(layout.arrowOffsetPx)}px`,
+      );
+    }
 
     const sizePx = `${String(this.cubeSizePx)}px`;
     const half = this.cubeSizePx / 2;
@@ -321,6 +420,7 @@ export class Css3DRenderer implements GameRenderer {
       this.container.innerHTML = '';
     }
     this.container = null;
+    this.frameEl = null;
     this.sceneEl = null;
     this.cameraEl = null;
     this.tiltEl = null;

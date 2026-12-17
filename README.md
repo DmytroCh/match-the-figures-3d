@@ -52,8 +52,9 @@ Smart TV D-pad remote is the primary input model. Desktop mouse/keyboard, LG Mag
 
 - **Mouse & Touch (PC / Smartphones):**
   - **Tap / Click card** on the active front wall to flip it open.
-  - **Swipe (touch) / Drag (mouse)** across the cube stage — or click/tap the **4 on-screen rotation arrows (`▲ ▼ ◀ ▶`)** around the cube — to rotate 90° to any adjacent wall.
+  - **Swipe (touch) / Drag (mouse)** across the cube stage — or click/tap the **4 curved 3D-rotation arrow buttons** around the cube — to rotate 90° to any adjacent wall.
   - Click/tap **`☰ Menu`** in the top HUD to pause and open the Game Menu, click/tap **`SFX: On/Off`** to toggle sound, or tap outside a modal to close it.
+  - On wide screens (TV / desktop), the Buy Me a Coffee QR card sits beside the cube and resizes cleanly; on narrower browser panes or smartphones, it moves into the top HUD in place of `"Match the Figures 3D"` as a clickable **Buy Me a Coffee** button that expands/collapses the QR code.
 
 | Remote / Keyboard Key | Supported `key` / Legacy `keyCode` | Start Screen | In-Game Cube | Game Menu / Modals |
 | --- | --- | --- | --- | --- |
@@ -167,7 +168,7 @@ match-the-figures-3d/
 
 ## 6. Architecture, Compatibility & Persistence Notes
 
-- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~48 kB gzipped modern / ~55 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~49.5 kB gzipped modern / ~56 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
 - **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
 - **Local Storage Keys (`src/platform/storage.ts`):**
   - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`

@@ -11,7 +11,11 @@ import { RemoteController } from './input/remoteController';
 import { GameAnalytics } from './platform/analytics';
 import { SafeStorage } from './platform/storage';
 import { exitTvApp } from './platform/tvExit';
-import { Css3DRenderer } from './renderer/css3dRenderer';
+import {
+  Css3DRenderer,
+  computeCubeLayout,
+  computeSupportLayout,
+} from './renderer/css3dRenderer';
 import type { GameRenderer } from './renderer/gameRenderer';
 import { createStageBackdrop } from './ui/backgroundBackdrop';
 import { TvHud } from './ui/hud';
@@ -321,7 +325,13 @@ export function bootstrapGame(
   }, 250);
 
   const handleResize = (): void => {
-    renderer.resize(stageEl.clientWidth, stageEl.clientHeight);
+    const stageW = stageEl.clientWidth || 1280;
+    const stageH = stageEl.clientHeight || 720;
+    renderer.resize(stageW, stageH);
+    const cubeLayout = computeCubeLayout(stageW, stageH);
+    hud.setSupportLayout(
+      computeSupportLayout(stageW, cubeLayout.cubeSizePx, cubeLayout.arrowOffsetPx),
+    );
   };
   const handlePageHide = (): void => {
     if (!roundActive) {

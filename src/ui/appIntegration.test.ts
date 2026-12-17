@@ -158,10 +158,12 @@ interface TestDomEnv {
   readonly root: FakeElement;
   readonly startedOscillators: number[];
   readonly dispatchKeyDown: (event: { key?: string; keyCode?: number }) => void;
+  readonly dispatchResize: () => void;
 }
 
 function installFakeBrowserEnv(): TestDomEnv {
   const keyListeners = new Set<(event: KeyboardEvent) => void>();
+  const resizeListeners = new Set<() => void>();
   const storageMap = new Map<string, string>();
   const startedOscillators: number[] = [];
 
@@ -240,6 +242,8 @@ function installFakeBrowserEnv(): TestDomEnv {
     addEventListener: (type: string, listener: (event: KeyboardEvent) => void): void => {
       if (type === 'keydown') {
         keyListeners.add(listener);
+      } else if (type === 'resize') {
+        resizeListeners.add(listener as unknown as () => void);
       }
     },
     removeEventListener: (
@@ -248,6 +252,8 @@ function installFakeBrowserEnv(): TestDomEnv {
     ): void => {
       if (type === 'keydown') {
         keyListeners.delete(listener);
+      } else if (type === 'resize') {
+        resizeListeners.delete(listener as unknown as () => void);
       }
     },
     setInterval: (): number => 1,
@@ -267,6 +273,11 @@ function installFakeBrowserEnv(): TestDomEnv {
     dispatchKeyDown: (event) => {
       for (const listener of keyListeners) {
         listener(event as unknown as KeyboardEvent);
+      }
+    },
+    dispatchResize: () => {
+      for (const listener of resizeListeners) {
+        listener();
       }
     },
   };
@@ -607,6 +618,65 @@ describe('App DOM & Wiring Integration', () => {
     const scrim = findAll(env.root, (el) => el.classList.contains('modal-scrim'))[0]!;
     scrim.trigger('click', { target: scrim });
     expect(scrim.classList.contains('is-visible')).toBe(false);
+
+    cleanup();
+  });
+
+  it('moves Buy Me a Coffee into the top HUD as an expandable QR toggle when side space is too small and renders SVG rotation icons', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    // Start playing
+    env.dispatchKeyDown({ key: 'Enter' });
+
+    // Rotation arrows render crisp curved SVG icons (not flat text triangles)
+    const rotateBtns = findAll(env.root, (el) =>
+      el.classList.contains('cube-rotate-btn'),
+    );
+    expect(rotateBtns).toHaveLength(4);
+    for (const btn of rotateBtns) {
+      expect(btn.innerHTML).toContain('<svg');
+    }
+
+    // Shrink stage to narrow mobile/pane width and trigger window resize
+    const stageEl = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    stageEl.clientWidth = 370;
+    stageEl.clientHeight = 620;
+    const supportCard = findAll(env.root, (el) =>
+      el.classList.contains('support-qr-card'),
+    )[0]!;
+    const hudBrand = findAll(env.root, (el) => el.classList.contains('hud-brand'))[0]!;
+    const hudSupportBtn = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-btn'),
+    )[0]!;
+    const hudSupportPopover = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-popover'),
+    )[0]!;
+
+    expect(hudSupportBtn).toBeDefined();
+    expect(hudSupportPopover).toBeDefined();
+
+    // Simulate resize event on fake window
+    env.dispatchResize();
+
+    // Side card hidden, brand swapped for Buy Me a Coffee button
+    expect(supportCard.classList.contains('is-visible')).toBe(false);
+    expect(hudBrand.classList.contains('is-replaced')).toBe(true);
+    expect(hudSupportBtn.classList.contains('is-visible')).toBe(true);
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+
+    // Click Buy Me a Coffee button -> expands QR popover; click again -> collapses
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+
+    // Opening Game Menu collapses an expanded QR popover automatically
+    hudSupportBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
 
     cleanup();
   });

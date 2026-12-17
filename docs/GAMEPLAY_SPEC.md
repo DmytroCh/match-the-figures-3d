@@ -66,9 +66,9 @@ All 4 directional arrows remain 100% dedicated to navigating and rotating the cu
 
 - **Bottom Legend Bar (Always Visible on TV/Desktop):** Displays clear button hints along the bottom TV safe-zone (e.g., `Arrows: Move / Rotate Cube` • `OK: Open Card` • `Back: Menu`); automatically hidden on touch smartphones and short landscape screens to maximize cube space.
 - **Desktop Mouse, Touch & On-Screen Controls:**
-  - **Rotate Cube:** Click/tap the **4 on-screen rotation arrows** (`▲ ▼ ◀ ▶`) surrounding the cube, or **swipe (touch) / drag (mouse)** across the cube stage in any cardinal direction.
+  - **Rotate Cube:** Click/tap the **4 curved 3D-rotation arrow buttons** surrounding the cube, or **swipe (touch) / drag (mouse)** across the cube stage in any cardinal direction.
   - **Flip Card:** Click or tap any closed card on the active front wall (drag/swipe gestures suppress accidental card clicks).
-  - **Game Menu & Audio:** Click/tap **`☰ Menu`** in the top HUD to pause and open the Game Menu, click/tap **`SFX: On/Off`** to toggle sound directly, and click/tap the modal backdrop outside menus to close them.
+  - **Game Menu, Audio & Support QR:** Click/tap **`☰ Menu`** in the top HUD to pause and open the Game Menu, click/tap **`SFX: On/Off`** to toggle sound directly, and click/tap the modal backdrop outside menus to close them. The side Buy Me a Coffee QR card resizes cleanly down to a readable minimum (`168px`); on narrower screens where it would become too small or risk overlapping, it moves into the top HUD in place of the title as an expandable **Buy Me a Coffee** QR toggle button.
   - All pointer and touch controls sync cleanly without breaking Smart TV D-pad focus state.
 
 ---
