@@ -64,7 +64,7 @@ All 4 directional arrows remain 100% dedicated to navigating and rotating the cu
 | **Back / Return** (`Back` / `461` / `10009` / `Backspace` / `Esc`) | Pause timer and open the **Game Menu** overlay (`Resume`, `Restart Cube`, `Difficulty`, `Sound`, `Figures Gallery`, `Contacts`, `Exit App`). | Close Menu / sub-modal and resume game (or cancel Exit). |
 | **Exit** (`Exit` / Tizen `10182`) | Attempt immediate platform exit (or show Exit modal with fallback notice if browser blocks closing). | Attempt immediate platform exit. |
 
-- **Bottom Legend Bar (Always Visible on TV/Desktop):** Displays clear button hints along the bottom TV safe-zone (e.g., `Arrows: Move / Rotate Cube` • `OK: Open Card` • `Back: Menu`); automatically hidden on touch smartphones and short landscape screens to maximize cube space.
+- **Bottom Legend Bar (Always Visible on TV/Desktop):** Displays clear button hints along the bottom TV safe-zone (e.g., `Arrows: Move / Rotate Cube` • `OK: Open Card` • `Back: Menu`); automatically hidden on touch smartphones/tablets and short landscape screens to maximize cube space.
 - **Desktop Mouse, Touch & On-Screen Controls:**
   - **Rotate Cube:** Click/tap the **4 curved 3D-rotation arrow buttons** surrounding the cube, or **swipe (touch) / drag (mouse)** across the cube stage in any cardinal direction.
   - **Flip Card:** Click or tap any closed card on the active front wall (drag/swipe gestures suppress accidental card clicks).
@@ -84,7 +84,7 @@ All 4 directional arrows remain 100% dedicated to navigating and rotating the cu
   - **Sound Badge:** `SFX: On` / `SFX: Off` (clickable/tappable toggle on desktop & mobile browsers)
   - **Menu Button:** `☰ Menu` (shown during gameplay for mouse/touch access to the Game Menu)
 - **No Minimap (v1):** Keep the screen clean and uncluttered; focus on clear 3D cube presentation.
-- **Bottom Legend Bar:** Context-aware remote button legend inside the 5% TV overscan safe margin (hidden on touch phones / short landscape viewports).
+- **Bottom Legend Bar:** Context-aware remote button legend inside the 5% TV overscan safe margin (hidden on touch phones/tablets and short landscape viewports).
 - **Game Menu Overlay (opened via `Back`):**
   - `Resume` *(changes to `Back to Summary` when opened from the Victory modal)*
   - `Restart Cube`

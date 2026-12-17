@@ -168,7 +168,7 @@ match-the-figures-3d/
 
 ## 6. Architecture, Compatibility & Persistence Notes
 
-- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~49.5 kB gzipped modern / ~56 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~50 kB gzipped modern / ~57 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
 - **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
 - **Local Storage Keys (`src/platform/storage.ts`):**
   - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`
