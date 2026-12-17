@@ -33,6 +33,16 @@ jobs:
       - name: Verify and build production bundle
         run: npm run verify
 
+      - name: Build itch.io HTML5 zip archive
+        run: node scripts/pack-itch.mjs
+
+      - name: Upload itch.io zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-the-figures-3d-itch
+          path: release/match-the-figures-3d-itch.zip
+          if-no-files-found: error
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

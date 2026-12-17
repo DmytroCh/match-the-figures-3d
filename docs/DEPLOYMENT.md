@@ -23,12 +23,36 @@ The self-contained production output lives in `dist/`.
 
 ---
 
-## 2. Web / Vewd / Opera TV / GitHub Pages Hosting
+## 2. Web / itch.io / Vewd / Opera TV / GitHub Pages Hosting
 
 Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 
 - **GitHub Pages:** Publish the contents of `dist/` directly to your `gh-pages` branch or GitHub Pages artifact workflow.
+- **itch.io (HTML5 Browser Embed):**
+  1. Run `npm run pack:itch` to run `npm run verify` and overwrite `release/match-the-figures-3d-itch.zip` (with `index.html` at the archive root and POSIX forward-slash paths).
+  2. Every push to `main` also builds and uploads `match-the-figures-3d-itch` as a downloadable GitHub Actions artifact in `.github/workflows/deploy-pages.yml` (no automatic push to itch.io yet).
+  3. On itch.io (**Create new project**): set **Kind of project** to `HTML`, upload `release/match-the-figures-3d-itch.zip`, and check **"This file will be played in the browser"**.
+  4. **Recommended Embed Options:** Viewport `1280 × 720` (or `960 × 540`), enable **Fullscreen button** and **Mobile friendly**, leave **Automatically start on page load** and **SharedArrayBuffer** unchecked.
 - **Vewd / Opera TV / TiVo / Titan OS:** Point the TV portal app URL to your hosted `dist/index.html` (HTTPS), or upload a zip of `dist/` if packaging offline. Remote Back key `461`, arrows `37–40`, Enter `13`, and `window.close()` are handled natively.
+
+### Ready-to-Paste itch.io Store Page Copy
+
+- **Title:** `Match the Figures 3D`
+- **Short description / tagline:** `Rotate all 6 walls of a 3D cube and match hidden geometric pairs across four difficulty levels.`
+- **Classification / Genre:** `Game` · `Puzzle`
+- **Tags:** `3d`, `memory`, `puzzle`, `cube`, `casual`, `singleplayer`, `minimalist`, `geometric`, `brain-training`, `browser`
+- **Description:**
+  > **Match the Figures 3D** is a 6-walled 3D memory cube game inspired by the Rubik's Cube. Instead of twisting rows, every tile across all 6 faces hides a glowing geometric figure—and matching pairs can live on the same wall or on opposite sides of the cube.
+  >
+  > **Features**
+  > - **True 6-Walled 3D Cube:** Smooth 90° rotation across front, back, left, right, top, and bottom walls.
+  > - **4 Difficulty Presets:** Easy (`2×2`, 12 pairs), Medium (`3×3`, 27 pairs), Hard (`4×4`, 48 pairs), and Very Hard (`5×5`, 75 pairs).
+  > - **75 Original Geometric Figures:** Inspect every wireframe icon anytime in the built-in Figures Gallery.
+  > - **Personal Bests & Procedural Audio:** Tracks your best time and fewest moves per difficulty with synthesized Web Audio feedback.
+  >
+  > **Controls**
+  > - **Mouse / Touch:** Click or tap any card to flip it. Drag/swipe across the cube—or use the 4 curved rotation arrows—to roll onto adjacent walls.
+  > - **Keyboard / TV Remote:** Arrow keys move across tiles and roll the cube past any edge; `Enter` or `Space` flips a card; `Esc` opens the Menu.
 
 ---
 
@@ -66,6 +90,11 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 All artwork is **100% original** artwork authored for this project:
 
 - `store-assets/app-icon-512.png` — Square 512×512 launcher icon
+- `store-assets/itch-cover-630x500.png` — 630×500 itch.io game cover image
+- `store-assets/itch-screenshot-1-start.png` — 1280×720 gameplay screenshot (Start screen & difficulty presets)
+- `store-assets/itch-screenshot-2-gameplay.png` — 1280×720 gameplay screenshot (Medium 3×3 active 3D cube)
+- `store-assets/itch-screenshot-3-gallery.png` — 1280×720 gameplay screenshot (75-Figure Gallery)
 - `store-assets/tv-banner-1280x720.png` — 16:9 HD TV store banner / splash art
+- `store-assets/tv-banner-1600x400.png` — 4:1 wide store header banner
 - `store-assets/tv-tile-512x288.png` — 16:9 Smart TV app-row tile
 - `public/favicon.svg` — Browser tab icon

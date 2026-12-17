@@ -39,7 +39,12 @@ The app is a 100% offline-capable client-side SPA (no backend server or external
 
 ### Standalone Store Artwork (On Disk)
 - `store-assets/app-icon-512.png` — 512×512 Smart TV launcher icon
+- `store-assets/itch-cover-630x500.png` — 630×500 itch.io game cover image
+- `store-assets/itch-screenshot-1-start.png` — 1280×720 itch.io screenshot (Start screen)
+- `store-assets/itch-screenshot-2-gameplay.png` — 1280×720 itch.io screenshot (Medium 3×3 gameplay)
+- `store-assets/itch-screenshot-3-gallery.png` — 1280×720 itch.io screenshot (75-Figure Gallery)
 - `store-assets/tv-banner-1280x720.png` — 1280×720 (16:9) TV store banner / splash art
+- `store-assets/tv-banner-1600x400.png` — 1600×400 (4:1) wide store header banner
 - `store-assets/tv-tile-512x288.png` — 512×288 (16:9) Smart TV app-row tile
 
 *(Note: All 75 in-game figures and the ambient wireframe background are generated procedurally in TypeScript as inline SVGs — not separate static `.svg` files — for zero extra HTTP requests and tiny offline bundle size.)*
@@ -127,6 +132,8 @@ match-the-figures-3d/
 │   └── favicon.svg                     # Copied to dist/favicon.svg
 │
 ├── scripts/
+│   ├── pack-itch.mjs                   # Cross-platform itch.io HTML5 zip packager (writes release/match-the-figures-3d-itch.zip)
+│   ├── pack-itch.test.mjs              # Unit tests for itch.io zip structure & overwrite behavior
 │   └── qa-legacy-bundle.mjs            # Offline HTML, Chrome 53 CSS & Terser ES2015 AST bundle QA validator
 │
 ├── store-assets/                       # Original PNG store artwork (icon, 720p banner, launcher tile)
@@ -162,6 +169,7 @@ match-the-figures-3d/
 | `npm run test` | Run all Vitest unit & restart-stability tests (`vitest run`). |
 | `npm run test:watch` | Run Vitest in watch mode during development. |
 | `npm run check-legacy` | Validate `dist/` for offline HTML, relative paths, Chrome 53 CSS rules, Chrome 53 ES2015 AST parse & size budget. |
+| `npm run pack:itch` | Run `npm run verify` and update `release/match-the-figures-3d-itch.zip` for itch.io HTML5 upload. |
 | `npm run verify` | Run the full release pipeline: `typecheck` → `lint` → `test` → `build` → `check-legacy`. |
 
 ---
