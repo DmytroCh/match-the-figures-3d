@@ -83,8 +83,8 @@
   display: none;
   position: absolute;
   top: 100%;
-  left: 0;
-  margin-top: 10px;
+  left: -2px;
+  margin-top: 8px;
   z-index: 25;
   width: 216px;
   padding: 14px 14px 12px 14px;
@@ -109,12 +109,14 @@
 }
 
 .hud-stats {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .hud-stat {
-  margin-left: 16px;
+  margin: 0 8px;
   font-size: 20px;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -123,6 +125,10 @@
 
 .hud-stat:first-child {
   margin-left: 0;
+}
+
+.hud-stat:last-child {
+  margin-right: 0;
 }
 
 .hud-stat-value {
@@ -617,7 +623,7 @@
 
   .hud-stat {
     font-size: 28px;
-    margin-left: 30px;
+    margin: 0 15px;
   }
 
   .hud-badge,
@@ -690,16 +696,19 @@
   }
 
   .hud-stats {
+    flex: 1 1 auto;
     flex-wrap: wrap;
+    justify-content: center;
   }
 
   .hud-stat {
-    margin: 2px 12px 2px 0;
+    margin: 2px 7px;
     font-size: 16px;
   }
 
   .hud-badges {
-    margin-left: auto;
+    flex: 0 0 auto;
+    margin-left: 8px;
   }
 
   .hud-badge,
@@ -707,6 +716,10 @@
     margin-left: 8px;
     padding: 4px 10px;
     font-size: 14px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
   }
 
   .legend-item {
@@ -878,6 +891,25 @@
   }
 }
 
+/* Portrait screens & touch devices (tablets/phones): drop TV 5% overscan margins */
+@media (orientation: portrait) {
+  :root {
+    --safe-zone-x: 16px;
+    --safe-zone-y: 16px;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  :root {
+    --safe-zone-x: 16px;
+    --safe-zone-y: 16px;
+  }
+
+  .remote-legend {
+    display: none;
+  }
+}
+
 /* Tablet & Mobile Responsive Layout (Chromium 53+ safe Flexbox only) */
 @media (max-width: 900px) {
   .gallery-slot {
@@ -897,31 +929,56 @@
     border-radius: 11px;
   }
 
+  .hud-brand-slot {
+    order: 1;
+    margin-right: 6px;
+  }
+
   .hud-brand {
     display: none;
   }
 
+  .hud-support-btn {
+    padding: 2px 6px 2px 3px;
+  }
+
   .hud-support-btn-img {
-    height: 22px;
+    height: 20px;
   }
 
-  .hud-stats {
-    flex-wrap: wrap;
-  }
-
-  .hud-stat {
-    margin: 2px 10px 2px 0;
-    font-size: 14px;
+  .hud-support-chevron {
+    margin-left: 4px;
+    font-size: 11px;
   }
 
   .hud-badges {
+    order: 2;
     margin-left: auto;
   }
 
   .hud-badge,
   .hud-menu-btn {
-    margin-left: 6px;
-    padding: 4px 8px;
+    margin-left: 5px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
+  }
+
+  .hud-stats {
+    order: 3;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .hud-stat {
+    margin: 1px 7px;
     font-size: 13px;
   }
 
@@ -1073,20 +1130,31 @@
   }
 }
 
+@media (max-width: 420px) {
+  .hud-support-btn-img {
+    height: 18px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 4px;
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+
+  .hud-stat {
+    margin: 1px 5px;
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 600px) {
   .gallery-slot {
     width: 33.3333%;
   }
 }
 
-/* Touch smartphones: hide TV-remote footer legend to maximize vertical cube space */
-@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
-  .remote-legend {
-    display: none;
-  }
-}
-
-/* Short landscape viewports (phones held sideways) */
+/* Short landscape viewports (phones held sideways): keep single compact centered HUD row */
 @media (max-height: 500px) {
   :root {
     --safe-zone-x: 10px;
@@ -1094,12 +1162,32 @@
   }
 
   .hud-bar {
+    flex-wrap: nowrap;
     padding: 6px 10px;
+  }
+
+  .hud-brand-slot {
+    order: 1;
+    margin-right: 8px;
   }
 
   .hud-brand,
   .remote-legend {
     display: none;
+  }
+
+  .hud-stats {
+    order: 2;
+    flex: 1 1 auto;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    justify-content: center;
+  }
+
+  .hud-badges {
+    order: 3;
+    margin-left: 8px;
   }
 
   .hud-support-btn-img {
@@ -1119,13 +1207,13 @@
 
   .hud-stat {
     font-size: 13px;
-    margin: 2px 10px 2px 0;
+    margin: 0 6px;
   }
 
   .hud-badge,
   .hud-menu-btn {
     padding: 3px 8px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .modal-scrim {

@@ -655,6 +655,8 @@ describe('App DOM & Wiring Integration', () => {
 
     expect(hudSupportBtn).toBeDefined();
     expect(hudSupportPopover).toBeDefined();
+    // Popover is anchored directly to .hud-bar so its left edge stays flush with the header menu
+    expect(hudSupportPopover.parentElement?.classList.contains('hud-bar')).toBe(true);
 
     // Simulate resize event on fake window
     env.dispatchResize();

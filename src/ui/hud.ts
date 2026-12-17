@@ -150,7 +150,6 @@ export class TvHud {
 
     brandSlot.appendChild(brandEl);
     brandSlot.appendChild(hudSupportBtn);
-    brandSlot.appendChild(hudSupportPopover);
 
     const statsEl = document.createElement('div');
     statsEl.className = 'hud-stats';
@@ -198,6 +197,7 @@ export class TvHud {
     header.appendChild(brandSlot);
     header.appendChild(statsEl);
     header.appendChild(badgesEl);
+    header.appendChild(hudSupportPopover);
 
     const legend = document.createElement('footer');
     legend.className = 'remote-legend';
