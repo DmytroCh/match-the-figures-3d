@@ -8,7 +8,7 @@ import { GameEngine } from './core/gameEngine';
 import type { GameSnapshot } from './core/types';
 import { FocusManager } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
-import { GameAnalytics } from './platform/analytics';
+import { GameAnalytics, isTouchMobilePlatform } from './platform/analytics';
 import { SafeStorage } from './platform/storage';
 import { exitTvApp } from './platform/tvExit';
 import {
@@ -158,6 +158,12 @@ export function bootstrapGame(
 
   // --- Mount TV Layout ---
   root.innerHTML = '';
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const isTouchMobile = isTouchMobilePlatform(
+    nav?.userAgent ?? '',
+    typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0,
+  );
+  root.classList.toggle('is-touch-device', isTouchMobile);
 
   const backdrop = createStageBackdrop();
   const stageShellEl = document.createElement('div');

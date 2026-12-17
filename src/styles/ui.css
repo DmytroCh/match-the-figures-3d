@@ -891,7 +891,7 @@
   }
 }
 
-/* Portrait screens & touch devices (tablets/phones): drop TV 5% overscan margins */
+/* Portrait screens & touch phones/tablets: drop TV 5% overscan margins */
 @media (orientation: portrait) {
   :root {
     --safe-zone-x: 16px;
@@ -899,15 +899,13 @@
   }
 }
 
-@media (hover: none) and (pointer: coarse) {
-  :root {
-    --safe-zone-x: 16px;
-    --safe-zone-y: 16px;
-  }
+.is-touch-device {
+  --safe-zone-x: 16px;
+  --safe-zone-y: 16px;
+}
 
-  .remote-legend {
-    display: none;
-  }
+.is-touch-device .remote-legend {
+  display: none;
 }
 
 /* Large portrait tablets (e.g., iPad Pro 13 1032x1376): proportional, comfortable tap-target HUD */
@@ -950,7 +948,8 @@
 }
 
 @media (max-width: 780px) {
-  :root {
+  :root,
+  .is-touch-device {
     --safe-zone-x: 10px;
     --safe-zone-y: 10px;
   }
@@ -1222,7 +1221,8 @@
 
 /* Short landscape viewports (phones held sideways): keep single compact centered HUD row */
 @media (max-height: 500px) {
-  :root {
+  :root,
+  .is-touch-device {
     --safe-zone-x: 10px;
     --safe-zone-y: 6px;
   }

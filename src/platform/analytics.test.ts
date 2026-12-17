@@ -3,6 +3,7 @@ import {
   GA_MEASUREMENT_ID,
   GameAnalytics,
   detectTvPlatform,
+  isTouchMobilePlatform,
   trimUserAgent,
 } from './analytics';
 
@@ -44,6 +45,54 @@ describe('detectTvPlatform & trimUserAgent', () => {
     const longUa = 'A'.repeat(160);
     expect(trimUserAgent(longUa)).toHaveLength(100);
     expect(trimUserAgent('  ShortUA  ')).toBe('ShortUA');
+  });
+
+  it('identifies mobile/tablet touch platforms without ever misclassifying Smart TVs or desktops', () => {
+    // Smart TVs must NEVER be treated as touch mobile even if WebView reports touch points
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (Linux; Android 11; BRAVIA 4K VH2) AppleWebKit/537.36 Chrome/90.0.4430.91 Safari/537.36',
+        5,
+      ),
+    ).toBe(false);
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 Version/6.0 TV Safari/537.36',
+        5,
+      ),
+    ).toBe(false);
+    // Desktop / DevTools Responsive 1920x1080
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+        5,
+      ),
+    ).toBe(false);
+    // Phones & iPads (both iPad UA and iPadOS 13+ desktop-spoofed Macintosh UA with touch)
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+        5,
+      ),
+    ).toBe(true);
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1',
+        5,
+      ),
+    ).toBe(true);
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+        5,
+      ),
+    ).toBe(true);
+    expect(
+      isTouchMobilePlatform(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+        0,
+      ),
+    ).toBe(false);
   });
 });
 
