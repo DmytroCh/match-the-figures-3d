@@ -49,6 +49,11 @@ const LEGEND_BY_MODE: Readonly<Record<UiMode, readonly LegendEntry[]>> = {
   ],
 };
 
+export interface TvHudCallbacks {
+  readonly onOpenMenu?: () => void;
+  readonly onToggleSound?: () => void;
+}
+
 /**
  * 10-Foot Smart TV Top HUD & Context-Aware Bottom Remote Legend.
  */
@@ -64,11 +69,12 @@ export class TvHud {
   private readonly bestWrapEl: HTMLElement;
   private readonly diffBadgeEl: HTMLElement;
   private readonly soundBadgeEl: HTMLElement;
+  private readonly menuBtnEl: HTMLButtonElement;
 
   private lastLegendMode: UiMode | null = null;
   private lastFoundPairs = 0;
 
-  public constructor() {
+  public constructor(callbacks: TvHudCallbacks = {}) {
     const header = document.createElement('header');
     header.className = 'hud-bar';
 
@@ -93,6 +99,22 @@ export class TvHud {
 
     const soundBadge = document.createElement('div');
     soundBadge.className = 'hud-badge hud-badge--sound';
+    soundBadge.setAttribute('role', 'button');
+    soundBadge.setAttribute('tabindex', '-1');
+    soundBadge.setAttribute('aria-label', 'Toggle sound effects');
+    soundBadge.addEventListener('click', () => {
+      callbacks.onToggleSound?.();
+    });
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'hud-menu-btn';
+    menuBtn.setAttribute('tabindex', '-1');
+    menuBtn.setAttribute('aria-label', 'Open Game Menu');
+    menuBtn.textContent = '☰ Menu';
+    menuBtn.addEventListener('click', () => {
+      callbacks.onOpenMenu?.();
+    });
 
     statsEl.appendChild(pairsItem.wrap);
     statsEl.appendChild(movesItem.wrap);
@@ -101,6 +123,7 @@ export class TvHud {
 
     badgesEl.appendChild(diffBadge);
     badgesEl.appendChild(soundBadge);
+    badgesEl.appendChild(menuBtn);
 
     header.appendChild(brandEl);
     header.appendChild(statsEl);
@@ -146,6 +169,7 @@ export class TvHud {
     this.bestWrapEl = bestItem.wrap;
     this.diffBadgeEl = diffBadge;
     this.soundBadgeEl = soundBadge;
+    this.menuBtnEl = menuBtn;
   }
 
   public updateGame(snapshot: GameSnapshot, bestRecord: BestRecord | null): void {
@@ -175,6 +199,7 @@ export class TvHud {
   public updateUi(ui: UiStateSnapshot): void {
     this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
     this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
+    this.menuBtnEl.classList.toggle('is-visible', ui.mode === 'playing');
     this.supportEl.classList.toggle('is-visible', ui.mode === 'playing');
 
     if (this.lastLegendMode !== ui.mode) {

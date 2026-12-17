@@ -239,6 +239,16 @@ export class GameEngine {
     return true;
   }
 
+  public rotateCube(direction: Direction): boolean {
+    if (!this.isPlayablePhase()) {
+      return false;
+    }
+
+    this.orientation = rotateOrientation(this.orientation, direction);
+    this.emit({ type: 'cube_rotated', direction, snapshot: this.getSnapshot() });
+    return true;
+  }
+
   public focusCardById(cardId: string): boolean {
     if (!this.isPlayablePhase()) {
       return false;

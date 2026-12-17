@@ -649,7 +649,7 @@ export class FocusManager {
     this.emit();
   }
 
-  private toggleSound(): void {
+  public toggleSound(): void {
     this.soundEnabled = !this.soundEnabled;
     this.callbacks.onSoundToggle?.(this.soundEnabled);
     this.emit();

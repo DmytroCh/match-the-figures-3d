@@ -47,10 +47,11 @@ src/
 ├── assets/
 │   └── figureCatalog.ts        # Fixed 75 original geometric figures (ID 0..74, SVG generators)
 ├── renderer/
-│   ├── gameRenderer.ts         # Pluggable GameRenderer interface & factory
-│   └── css3dRenderer.ts        # v1 CSS 3D 6-walled cube renderer using matrix3d / SLERP
+│   ├── gameRenderer.ts         # Pluggable GameRenderer interface & interaction callbacks
+│   ├── css3dRenderer.ts        # v1 CSS 3D cube renderer (matrix3d/SLERP, swipe/drag, 4 rotate arrows)
+│   └── css3dRenderer.test.ts   # Unit tests for swipe classification & TV/mobile cube sizing
 ├── ui/
-│   ├── hud.ts                  # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX) + Bottom Legend
+│   ├── hud.ts                  # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX, Menu) + Bottom Legend
 │   ├── modals.ts               # Start screen, Game Menu, Figures Gallery, Contacts, Confirm Exit & Win modal
 │   ├── backgroundBackdrop.ts   # Procedural ambient geometric wireframe stage SVG
 │   └── formatTime.ts           # MM:SS / HH:MM:SS elapsed-time formatter
@@ -147,6 +148,8 @@ export type GameEvent =
 export interface RendererInteractionCallbacks {
   readonly onCardHover?: (cardId: string) => void;
   readonly onCardActivate?: (cardId: string) => void;
+  readonly onCubeRotate?: (direction: Direction) => void;
+  readonly onPointerInteract?: () => void;
 }
 
 export interface GameRenderer {
@@ -186,5 +189,6 @@ export interface GameRenderer {
 ## 7. Renderer Evaluation Decision
 
 - **Decision:** Keep and polish **`Css3DRenderer`** (Option A) for v1 release.
-- **Rationale:** Live evaluation of the 6-walled memory cube confirmed crisp vector legibility, smooth gimbal-lock-free quaternion SLERP rotations, **0 runtime third-party dependencies**, **~19 kB gzipped** modern application chunk (~44 kB total modern transfer including polyfills), and maximum compatibility across older Chromium 53+ Smart TV browsers.
+- **Direct Rotation API:** Alongside edge-crossing D-pad navigation (`GameEngine.moveFocus`), `GameEngine.rotateCube(direction)` rotates the cube 90° directly for touch swipes, mouse drags, and on-screen rotation arrows while respecting pause and mismatch-lock phases.
+- **Rationale:** Live evaluation of the 6-walled memory cube confirmed crisp vector legibility, smooth gimbal-lock-free quaternion SLERP rotations, **0 runtime third-party dependencies**, **~48 kB gzipped** modern total transfer (~55 kB gzipped legacy Chromium 53+ transfer including polyfills), and maximum compatibility across older Chromium 53+ Smart TV browsers as well as desktop and mobile browsers.
 - **Future Extensibility:** The `GameRenderer` interface (`src/renderer/gameRenderer.ts`) remains cleanly decoupled from `core/` and `input/`, preserving the option to plug in a `Canvas2DRenderer` or `WebGLRenderer` (Three.js WebGL 1) in a future version without modifying game or remote logic.

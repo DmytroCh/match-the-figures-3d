@@ -71,7 +71,7 @@ class FakeElement {
   public scrollTop = 0;
 
   private readonly attrs = new Map<string, string>();
-  private readonly listeners = new Map<string, Array<() => void>>();
+  private readonly listeners = new Map<string, Array<(event?: unknown) => void>>();
   private rawHtml = '';
 
   public constructor(tagName: string) {
@@ -109,19 +109,30 @@ class FakeElement {
     return this.attrs.get(name) ?? null;
   }
 
-  public addEventListener(event: string, listener: () => void): void {
+  public addEventListener(event: string, listener: (event?: unknown) => void): void {
     const list = this.listeners.get(event) ?? [];
     list.push(listener);
     this.listeners.set(event, list);
   }
 
-  public trigger(event: string): void {
+  public removeEventListener(event: string, listener: (event?: unknown) => void): void {
     const list = this.listeners.get(event);
     if (!list) {
       return;
     }
-    for (const listener of list) {
-      listener();
+    const idx = list.indexOf(listener);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+    }
+  }
+
+  public trigger(event: string, payload?: unknown): void {
+    const list = this.listeners.get(event);
+    if (!list) {
+      return;
+    }
+    for (const listener of [...list]) {
+      listener(payload);
     }
   }
 }
@@ -302,13 +313,17 @@ describe('App DOM & Wiring Integration', () => {
     const env = installFakeBrowserEnv();
     const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
 
-    const startButtonsBefore = findAll(env.root, (el) => el.tagName === 'BUTTON');
+    const startButtonsBefore = findAll(env.root, (el) =>
+      el.classList.contains('modal-btn--preset'),
+    );
     expect(startButtonsBefore).toHaveLength(4);
     expect(startButtonsBefore[0]?.classList.contains('is-focused')).toBe(true);
 
     // Arrow move keeps the exact same button DOM elements mounted (preserving CSS transitions)
     env.dispatchKeyDown({ key: 'ArrowDown' });
-    const startButtonsAfter = findAll(env.root, (el) => el.tagName === 'BUTTON');
+    const startButtonsAfter = findAll(env.root, (el) =>
+      el.classList.contains('modal-btn--preset'),
+    );
     expect(startButtonsAfter[0]).toBe(startButtonsBefore[0]);
     expect(startButtonsAfter[1]).toBe(startButtonsBefore[1]);
     expect(startButtonsAfter[1]?.classList.contains('is-focused')).toBe(true);
@@ -477,6 +492,121 @@ describe('App DOM & Wiring Integration', () => {
     // Visible again after resuming gameplay
     env.dispatchKeyDown({ key: 'Escape' });
     expect(supportCard?.classList.contains('is-visible')).toBe(true);
+
+    cleanup();
+  });
+
+  it('rotates the cube via on-screen rotation arrows and touch/mouse swipes without flipping cards during a drag', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    const stage = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    const rotateBtns = findAll(env.root, (el) =>
+      el.classList.contains('cube-rotate-btn'),
+    );
+    expect(rotateBtns).toHaveLength(4);
+
+    // Not interactive on Start screen
+    expect(stage.classList.contains('is-playing')).toBe(false);
+    const rightBtn = rotateBtns.find(
+      (el) => el.getAttribute('data-rotate-dir') === 'right',
+    )!;
+    rightBtn.trigger('click', { stopPropagation: () => undefined });
+    const activeFaceOnStart = findAll(env.root, (el) =>
+      el.classList.contains('is-active-face'),
+    )[0];
+    expect(activeFaceOnStart?.getAttribute('data-face')).toBe('front');
+
+    // Start game -> arrows become active and rotate the cube directly
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(stage.classList.contains('is-playing')).toBe(true);
+
+    rightBtn.trigger('click', { stopPropagation: () => undefined });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('right');
+
+    // Mouse drag right rolls left back to front wall and suppresses trailing card click
+    stage.trigger('mousedown', { button: 0, clientX: 100, clientY: 200 });
+    stage.trigger('mouseup', { clientX: 200, clientY: 205 });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('front');
+
+    const frontCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'front-0-0',
+    )[0]!;
+    frontCard.trigger('click');
+    expect(frontCard.classList.contains('is-open')).toBe(false);
+
+    // Touch swipe up rolls bottom face into view and suppresses trailing synthetic click
+    stage.trigger('touchstart', { touches: [{ clientX: 200, clientY: 300 }] });
+    stage.trigger('touchend', { changedTouches: [{ clientX: 205, clientY: 180 }] });
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('bottom');
+
+    const bottomCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'bottom-0-0',
+    )[0]!;
+    bottomCard.trigger('click');
+    expect(bottomCard.classList.contains('is-open')).toBe(false);
+
+    // Synthetic mouseenter immediately after touch is ignored (prevents double hover+flip sound)
+    const otherBottomCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'bottom-1-1',
+    )[0]!;
+    env.startedOscillators.length = 0;
+    otherBottomCard.trigger('mouseenter');
+    expect(env.startedOscillators).toHaveLength(0);
+
+    cleanup();
+  });
+
+  it('opens Game Menu and toggles SFX directly from clickable HUD controls on desktop and mobile', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    const menuBtn = findAll(env.root, (el) => el.classList.contains('hud-menu-btn'))[0];
+    const soundBadge = findAll(env.root, (el) =>
+      el.classList.contains('hud-badge--sound'),
+    )[0];
+
+    expect(menuBtn).toBeDefined();
+    expect(soundBadge).toBeDefined();
+    // Menu button hidden on Start screen, visible during gameplay
+    expect(menuBtn?.classList.contains('is-visible')).toBe(false);
+
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(menuBtn?.classList.contains('is-visible')).toBe(true);
+
+    // Clicking SFX badge mutes and unmutes sound
+    expect(soundBadge?.textContent).toBe('SFX: On');
+    soundBadge?.trigger('click');
+    expect(soundBadge?.textContent).toBe('SFX: Off');
+    soundBadge?.trigger('click');
+    expect(soundBadge?.textContent).toBe('SFX: On');
+
+    // Clicking Menu button opens the Game Menu modal
+    menuBtn?.trigger('click');
+    const menuPanel = findAll(env.root, (el) =>
+      el.classList.contains('modal-panel--menu'),
+    )[0];
+    expect(menuPanel).toBeDefined();
+
+    // Clicking modal scrim backdrop closes the Game Menu and returns to playing
+    const scrim = findAll(env.root, (el) => el.classList.contains('modal-scrim'))[0]!;
+    scrim.trigger('click', { target: scrim });
+    expect(scrim.classList.contains('is-visible')).toBe(false);
 
     cleanup();
   });

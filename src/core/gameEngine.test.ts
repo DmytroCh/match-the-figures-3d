@@ -326,4 +326,56 @@ describe('GameEngine', () => {
     expect(engine.focusCardById('front-1-1')).toBe(true);
     expect(engine.getSnapshot().focusedCardId).toBe('front-1-1');
   });
+
+  it('rotates the cube directly via rotateCube without requiring edge traversal and respects non-playable phases', () => {
+    const scheduler = new ManualScheduler();
+    const engine = new GameEngine({
+      difficulty: 'medium',
+      rng: createSeededRng(55),
+      scheduler,
+    });
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+
+    // Focus center cell (1, 1) on front wall — edge traversal would not rotate yet
+    engine.moveFocus('right');
+    engine.moveFocus('down');
+    expect(engine.getSnapshot().activeFace).toBe('front');
+    expect(engine.getSnapshot().focusScreenRow).toBe(1);
+    expect(engine.getSnapshot().focusScreenCol).toBe(1);
+
+    // Direct rotateCube('right') rolls right face to front and preserves screen focus cell
+    expect(engine.rotateCube('right')).toBe(true);
+    const afterRight = engine.getSnapshot();
+    expect(afterRight.activeFace).toBe('right');
+    expect(afterRight.focusScreenRow).toBe(1);
+    expect(afterRight.focusScreenCol).toBe(1);
+    expect(events[events.length - 1]?.type).toBe('cube_rotated');
+
+    // Direct rotateCube('up') rolls top face to front
+    expect(engine.rotateCube('up')).toBe(true);
+    expect(engine.getSnapshot().activeFace).toBe('top');
+
+    // Blocked while paused
+    engine.pause();
+    expect(engine.rotateCube('left')).toBe(false);
+    expect(engine.getSnapshot().activeFace).toBe('top');
+
+    // Works again after resume
+    engine.resume();
+    expect(engine.rotateCube('down')).toBe(true);
+    expect(engine.getSnapshot().activeFace).toBe('right');
+
+    // Blocked while resolving a mismatch
+    const snap = engine.getSnapshot();
+    const first = snap.cards.find((c) => c.id === snap.focusedCardId)!;
+    const mismatch = snap.cards.find(
+      (c) => c.face === snap.activeFace && c.figureId !== first.figureId,
+    )!;
+    engine.openFocusedCard();
+    engine.focusCardById(mismatch.id);
+    engine.openFocusedCard();
+    expect(engine.getSnapshot().phase).toBe('resolving_mismatch');
+    expect(engine.rotateCube('left')).toBe(false);
+  });
 });

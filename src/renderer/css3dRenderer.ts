@@ -9,6 +9,7 @@ import {
 } from '../core/cubeMath';
 import type {
   CardState,
+  Direction,
   FaceId,
   GameEvent,
   GameSnapshot,
@@ -17,9 +18,66 @@ import type {
 import type { GameRenderer, RendererInteractionCallbacks } from './gameRenderer';
 
 const CUBE_ROTATION_DURATION_MS = 280;
-const MIN_CUBE_SIZE_PX = 260;
+const MIN_TV_CUBE_SIZE_PX = 260;
+const MIN_COMPACT_CUBE_SIZE_PX = 150;
 const MAX_CUBE_SIZE_PX = 540;
+const COMPACT_STAGE_WIDTH_PX = 780;
+const COMPACT_STAGE_HEIGHT_PX = 360;
+const ARROW_RESERVE_X_PX = 108;
+const ARROW_RESERVE_Y_PX = 108;
 const FOCUS_TILT_MAX_DEG = 12;
+const DEFAULT_SWIPE_THRESHOLD_PX = 30;
+const TOUCH_MOUSE_GUARD_MS = 600;
+const DRAG_CLICK_SUPPRESS_MS = 350;
+
+const ROTATE_CONTROLS: ReadonlyArray<{
+  readonly direction: Direction;
+  readonly symbol: string;
+  readonly label: string;
+}> = [
+  { direction: 'up', symbol: '▲', label: 'Rotate cube up' },
+  { direction: 'down', symbol: '▼', label: 'Rotate cube down' },
+  { direction: 'left', symbol: '◀', label: 'Rotate cube left' },
+  { direction: 'right', symbol: '▶', label: 'Rotate cube right' },
+];
+
+/**
+ * Maps a touch swipe or mouse drag vector (dx, dy) into the adjacent wall
+ * that rolls into view (physical cube rolling direction).
+ */
+export function classifySwipeDirection(
+  dx: number,
+  dy: number,
+  thresholdPx = DEFAULT_SWIPE_THRESHOLD_PX,
+): Direction | null {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < thresholdPx && absY < thresholdPx) {
+    return null;
+  }
+  if (absX >= absY) {
+    return dx < 0 ? 'right' : 'left';
+  }
+  return dy < 0 ? 'down' : 'up';
+}
+
+/**
+ * Computes cube edge size in pixels.
+ * Preserves exact 10-foot Smart TV proportions on wide/tall viewports (>= 780x360)
+ * while reserving margin for on-screen rotation arrows on compact mobile screens.
+ */
+export function computeCubeSizePx(width: number, height: number): number {
+  const safeW = Math.max(240, width);
+  const safeH = Math.max(200, height);
+  if (safeW >= COMPACT_STAGE_WIDTH_PX && safeH >= COMPACT_STAGE_HEIGHT_PX) {
+    const computed = Math.floor(Math.min(safeW * 0.62, safeH * 0.72));
+    return Math.max(MIN_TV_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, computed));
+  }
+  const available = Math.floor(
+    Math.min(safeW - ARROW_RESERVE_X_PX, safeH - ARROW_RESERVE_Y_PX),
+  );
+  return Math.max(MIN_COMPACT_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, available));
+}
 
 interface CardDomRefs {
   readonly root: HTMLDivElement;
@@ -82,6 +140,12 @@ export class Css3DRenderer implements GameRenderer {
   private mismatchClosingIds: readonly [string, string] | null = null;
   private focusedCardId: string | null = null;
 
+  private touchStartPoint: { readonly x: number; readonly y: number } | null = null;
+  private mouseStartPoint: { readonly x: number; readonly y: number } | null = null;
+  private lastTouchTimeMs = -Infinity;
+  private suppressClickUntilMs = -Infinity;
+  private detachStageListeners: (() => void) | null = null;
+
   public mount(
     container: HTMLElement,
     initial: GameSnapshot,
@@ -119,17 +183,44 @@ export class Css3DRenderer implements GameRenderer {
       this.faceEls.set(face, faceEl);
     }
 
+    const frame = document.createElement('div');
+    frame.className = 'cube-frame';
+
     tilt.appendChild(pivot);
     camera.appendChild(tilt);
     scene.appendChild(camera);
+    frame.appendChild(scene);
+
+    for (const control of ROTATE_CONTROLS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cube-rotate-btn cube-rotate-btn--${control.direction}`;
+      btn.setAttribute('data-rotate-dir', control.direction);
+      btn.setAttribute('aria-label', control.label);
+      btn.setAttribute('tabindex', '-1');
+      btn.textContent = control.symbol;
+
+      const dir = control.direction;
+      btn.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') {
+          event.stopPropagation();
+        }
+        this.callbacks.onPointerInteract?.();
+        this.callbacks.onCubeRotate?.(dir);
+      });
+
+      frame.appendChild(btn);
+    }
+
     container.innerHTML = '';
-    container.appendChild(scene);
+    container.appendChild(frame);
 
     this.sceneEl = scene;
     this.cameraEl = camera;
     this.tiltEl = tilt;
     this.pivotEl = pivot;
 
+    this.attachStageGestureListeners(container);
     this.resize(container.clientWidth || 1280, container.clientHeight || 720);
     this.rebuildBoard(initial);
   }
@@ -185,10 +276,7 @@ export class Css3DRenderer implements GameRenderer {
       return;
     }
 
-    const safeW = Math.max(320, width);
-    const safeH = Math.max(240, height);
-    const computed = Math.floor(Math.min(safeW * 0.62, safeH * 0.72));
-    this.cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, computed));
+    this.cubeSizePx = computeCubeSizePx(width, height);
 
     const sizePx = `${String(this.cubeSizePx)}px`;
     const half = this.cubeSizePx / 2;
@@ -220,6 +308,10 @@ export class Css3DRenderer implements GameRenderer {
   public destroy(): void {
     this.cancelRotationAnimation();
     this.clearMismatchState();
+    this.detachStageListeners?.();
+    this.detachStageListeners = null;
+    this.touchStartPoint = null;
+    this.mouseStartPoint = null;
     this.faceEls.clear();
     this.coreFaceEls.clear();
     this.cardRefs.clear();
@@ -283,12 +375,18 @@ export class Css3DRenderer implements GameRenderer {
       innerEl.appendChild(figureEl);
       cardEl.appendChild(innerEl);
 
-      // Optional pointer support for desktop / LG Magic Remote without breaking D-pad
+      // Optional pointer support for desktop / mobile / LG Magic Remote without breaking D-pad
       const cardId = card.id;
       cardEl.addEventListener('mouseenter', () => {
+        if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+          return;
+        }
         this.callbacks.onCardHover?.(cardId);
       });
       cardEl.addEventListener('click', () => {
+        if (Date.now() < this.suppressClickUntilMs) {
+          return;
+        }
         this.callbacks.onCardActivate?.(cardId);
       });
 
@@ -497,5 +595,80 @@ export class Css3DRenderer implements GameRenderer {
       FOCUS_TILT_MAX_DEG,
     );
     this.tiltEl.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
+  }
+
+  private attachStageGestureListeners(container: HTMLElement): void {
+    const onTouchStart = (event: TouchEvent): void => {
+      const touch = event.touches?.[0];
+      if (!touch) {
+        return;
+      }
+      this.lastTouchTimeMs = Date.now();
+      this.touchStartPoint = { x: touch.clientX, y: touch.clientY };
+      this.callbacks.onPointerInteract?.();
+    };
+
+    const onTouchEnd = (event: TouchEvent): void => {
+      this.lastTouchTimeMs = Date.now();
+      const start = this.touchStartPoint;
+      this.touchStartPoint = null;
+      const touch = event.changedTouches?.[0];
+      if (!start || !touch) {
+        return;
+      }
+      const dir = classifySwipeDirection(touch.clientX - start.x, touch.clientY - start.y);
+      if (dir) {
+        this.suppressClickUntilMs = Date.now() + DRAG_CLICK_SUPPRESS_MS;
+        this.callbacks.onCubeRotate?.(dir);
+      }
+    };
+
+    const onTouchCancel = (): void => {
+      this.touchStartPoint = null;
+    };
+
+    const onMouseDown = (event: MouseEvent): void => {
+      if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+        return;
+      }
+      if (typeof event.button === 'number' && event.button !== 0) {
+        return;
+      }
+      this.mouseStartPoint = { x: event.clientX, y: event.clientY };
+      this.callbacks.onPointerInteract?.();
+    };
+
+    const onMouseUp = (event: MouseEvent): void => {
+      const start = this.mouseStartPoint;
+      this.mouseStartPoint = null;
+      if (!start) {
+        return;
+      }
+      const dir = classifySwipeDirection(event.clientX - start.x, event.clientY - start.y);
+      if (dir) {
+        this.suppressClickUntilMs = Date.now() + DRAG_CLICK_SUPPRESS_MS;
+        this.callbacks.onCubeRotate?.(dir);
+      }
+    };
+
+    const onMouseLeave = (): void => {
+      this.mouseStartPoint = null;
+    };
+
+    container.addEventListener('touchstart', onTouchStart);
+    container.addEventListener('touchend', onTouchEnd);
+    container.addEventListener('touchcancel', onTouchCancel);
+    container.addEventListener('mousedown', onMouseDown);
+    container.addEventListener('mouseup', onMouseUp);
+    container.addEventListener('mouseleave', onMouseLeave);
+
+    this.detachStageListeners = () => {
+      container.removeEventListener('touchstart', onTouchStart);
+      container.removeEventListener('touchend', onTouchEnd);
+      container.removeEventListener('touchcancel', onTouchCancel);
+      container.removeEventListener('mousedown', onMouseDown);
+      container.removeEventListener('mouseup', onMouseUp);
+      container.removeEventListener('mouseleave', onMouseLeave);
+    };
   }
 }

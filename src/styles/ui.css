@@ -91,11 +91,42 @@
 .hud-badge--sound {
   color: #a5d6a7;
   border-color: #5c7a62;
+  cursor: pointer;
+}
+
+.hud-badge--sound:hover {
+  border-color: var(--color-focus-ring);
 }
 
 .hud-badge--sound.is-muted {
   color: var(--color-text-muted);
   border-color: #555a66;
+}
+
+.hud-menu-btn {
+  display: none;
+  margin-left: 12px;
+  padding: 5px 14px;
+  background-color: #323742;
+  border: 1px solid #8c93a3;
+  border-radius: 8px;
+  font-family: var(--font-family-base);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.hud-menu-btn.is-visible {
+  display: inline-block;
+}
+
+.hud-menu-btn:hover,
+.hud-menu-btn:active {
+  background-color: #3f4859;
+  border-color: var(--color-focus-accent);
 }
 
 /* Bottom TV Remote Legend (Always Visible Above Modals) */
@@ -157,6 +188,8 @@
 .modal-panel {
   width: 100%;
   max-width: 520px;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 20px 30px;
   background-color: var(--color-surface-dark);
   border: 3px solid #636b7b;
@@ -177,6 +210,8 @@
 .game-stage-shell {
   position: relative;
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   max-width: 1152px;
   display: flex;
@@ -502,7 +537,8 @@
     margin-left: 30px;
   }
 
-  .hud-badge {
+  .hud-badge,
+  .hud-menu-btn {
     font-size: 22px;
     padding: 6px 16px;
   }
@@ -578,7 +614,8 @@
     font-size: 17px;
   }
 
-  .hud-badge {
+  .hud-badge,
+  .hud-menu-btn {
     margin-left: 8px;
     padding: 4px 10px;
     font-size: 15px;
@@ -615,12 +652,6 @@
 
   .support-qr-caption {
     font-size: 12px;
-  }
-}
-
-@media (max-width: 780px) {
-  .support-qr-card.is-visible {
-    display: none;
   }
 }
 
@@ -771,5 +802,245 @@
 
   .gallery-label {
     font-size: 19px;
+  }
+}
+
+/* Tablet & Mobile Responsive Layout (Chromium 53+ safe Flexbox only) */
+@media (max-width: 900px) {
+  .gallery-slot {
+    width: 25%;
+  }
+}
+
+@media (max-width: 780px) {
+  :root {
+    --safe-zone-x: 10px;
+    --safe-zone-y: 10px;
+  }
+
+  .support-qr-card.is-visible {
+    display: none;
+  }
+
+  .hud-bar {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-radius: 11px;
+  }
+
+  .hud-brand {
+    display: none;
+  }
+
+  .hud-stats {
+    flex-wrap: wrap;
+  }
+
+  .hud-stat {
+    margin: 2px 10px 2px 0;
+    font-size: 14px;
+  }
+
+  .hud-badges {
+    margin-left: auto;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+
+  .remote-legend {
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+
+  .legend-item {
+    margin: 2px 6px;
+    font-size: 12px;
+  }
+
+  .legend-key {
+    margin-right: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .modal-scrim {
+    padding: 16px 10px;
+  }
+
+  .modal-panel {
+    padding: 16px 16px;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+
+  .modal-panel--start {
+    padding: 14px 16px;
+  }
+
+  .modal-panel--start .modal-title--hero,
+  .modal-title--hero {
+    font-size: 26px;
+  }
+
+  .modal-title {
+    font-size: 24px;
+  }
+
+  .modal-subtitle,
+  .modal-panel--start .modal-subtitle,
+  .modal-panel--menu .modal-subtitle {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+
+  .modal-btn,
+  .modal-panel--menu .modal-btn {
+    padding: 10px 14px;
+    font-size: 17px;
+  }
+
+  .modal-btn--preset,
+  .modal-panel--start .modal-btn--preset {
+    flex-wrap: wrap;
+    padding: 9px 14px;
+  }
+
+  .modal-panel--start .preset-name,
+  .preset-name {
+    font-size: 17px;
+  }
+
+  .modal-panel--start .preset-meta,
+  .preset-meta {
+    font-size: 12px;
+  }
+
+  .modal-panel--start .preset-right,
+  .preset-right {
+    font-size: 13px;
+    margin-left: 8px;
+  }
+
+  .modal-actions--row .modal-btn {
+    min-width: 0;
+    flex: 1 1 0;
+    margin: 0 5px;
+    padding: 10px 10px;
+    font-size: 16px;
+  }
+
+  .win-summary {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .win-stat-card {
+    flex: 0 0 46%;
+    margin: 4px 2%;
+    padding: 10px 8px;
+  }
+
+  .win-stat-label {
+    font-size: 13px;
+  }
+
+  .win-stat-value {
+    font-size: 21px;
+  }
+
+  .contacts-email {
+    font-size: 18px;
+  }
+
+  .modal-panel--gallery {
+    padding: 14px 12px;
+  }
+
+  .gallery-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  .gallery-title {
+    font-size: 20px;
+    margin-right: 10px;
+  }
+
+  .gallery-active-readout {
+    font-size: 14px;
+  }
+
+  .gallery-back-btn {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+
+  .gallery-slot {
+    padding: 5px;
+  }
+
+  .gallery-item {
+    padding: 8px 6px;
+    border-radius: 9px;
+  }
+
+  .gallery-svg {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 6px;
+  }
+
+  .gallery-label {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .gallery-slot {
+    width: 33.3333%;
+  }
+}
+
+/* Touch smartphones: hide TV-remote footer legend to maximize vertical cube space */
+@media (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  .remote-legend {
+    display: none;
+  }
+}
+
+/* Short landscape viewports (phones held sideways) */
+@media (max-height: 500px) {
+  :root {
+    --safe-zone-x: 10px;
+    --safe-zone-y: 6px;
+  }
+
+  .hud-bar {
+    padding: 6px 12px;
+  }
+
+  .hud-brand,
+  .remote-legend {
+    display: none;
+  }
+
+  .hud-stat {
+    font-size: 14px;
+    margin-left: 10px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    padding: 3px 8px;
+    font-size: 13px;
+  }
+
+  .modal-scrim {
+    padding: 10px 10px;
   }
 }

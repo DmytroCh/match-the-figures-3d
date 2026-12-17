@@ -1,6 +1,6 @@
 # Match the Figures 3D
 
-A 6-walled **3D Rubik's-style memory cube game** built for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot").
+A 6-walled **3D Rubik's-style memory cube game** built primarily for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot") as well as **PC and smartphone web browsers** (mouse, keyboard, touch swipe, and on-screen rotation arrows).
 
 - **Play Online:** https://dmytroch.github.io/match-the-figures-3d/
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
@@ -46,9 +46,14 @@ The app is a 100% offline-capable client-side SPA (no backend server or external
 
 ---
 
-## 3. TV Remote ("Pilot") & Keyboard Controls
+## 3. TV Remote ("Pilot"), Desktop & Mobile Browser Controls
 
-Mouse hover/click (and LG Magic Remote pointer) are also supported without breaking D-pad focus.
+Smart TV D-pad remote is the primary input model. Desktop mouse/keyboard, LG Magic Remote pointer, and smartphone touch gestures are supported seamlessly without breaking D-pad focus:
+
+- **Mouse & Touch (PC / Smartphones):**
+  - **Tap / Click card** on the active front wall to flip it open.
+  - **Swipe (touch) / Drag (mouse)** across the cube stage — or click/tap the **4 on-screen rotation arrows (`▲ ▼ ◀ ▶`)** around the cube — to rotate 90° to any adjacent wall.
+  - Click/tap **`☰ Menu`** in the top HUD to pause and open the Game Menu, click/tap **`SFX: On/Off`** to toggle sound, or tap outside a modal to close it.
 
 | Remote / Keyboard Key | Supported `key` / Legacy `keyCode` | Start Screen | In-Game Cube | Game Menu / Modals |
 | --- | --- | --- | --- | --- |
@@ -95,9 +100,10 @@ match-the-figures-3d/
 │   │   └── figureCatalog.test.ts       # Uniqueness, SVG validity & zero-external-URL verification
 │   ├── renderer/
 │   │   ├── gameRenderer.ts             # Pluggable GameRenderer contract (css3d | canvas | webgl)
-│   │   └── css3dRenderer.ts            # v1 CSS 3D 6-walled cube renderer (SLERP, resting tilt/parallax, 0.5s mismatch)
+│   │   ├── css3dRenderer.ts            # v1 CSS 3D cube renderer (SLERP, swipe/drag, 4 rotate arrows, TV/mobile sizing)
+│   │   └── css3dRenderer.test.ts       # Unit tests for swipe classification & responsive cube sizing
 │   ├── ui/
-│   │   ├── hud.ts                      # 10-foot Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX) + Bottom Legend
+│   │   ├── hud.ts                      # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX, Menu) + Bottom Legend
 │   │   ├── modals.ts                   # Start Screen, Game Menu, TV Figures Gallery, Contacts, Confirm Exit & Victory modals
 │   │   ├── backgroundBackdrop.ts       # Original subtle geometric wireframe ambient stage SVG
 │   │   ├── formatTime.ts               # MM:SS / HH:MM:SS formatter
@@ -161,7 +167,7 @@ match-the-figures-3d/
 
 ## 6. Architecture, Compatibility & Persistence Notes
 
-- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~44 kB gzipped modern / ~50 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~48 kB gzipped modern / ~55 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
 - **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
 - **Local Storage Keys (`src/platform/storage.ts`):**
   - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`
