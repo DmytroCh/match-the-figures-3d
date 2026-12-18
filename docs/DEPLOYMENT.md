@@ -42,7 +42,7 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 - **Classification / Genre:** `Game` · `Puzzle`
 - **Tags:** `3d`, `memory`, `puzzle`, `cube`, `casual`, `singleplayer`, `minimalist`, `geometric`, `brain-training`, `browser`
 - **Description:**
-  > **Match the Figures 3D** is a 6-walled 3D memory cube game inspired by the Rubik's Cube. Instead of twisting rows, every tile across all 6 faces hides a glowing geometric figure—and matching pairs can live on the same wall or on opposite sides of the cube.
+  > **Match the Figures 3D** is a 6-walled 3D memory cube game. Every tile across all 6 faces hides a glowing geometric figure—and matching pairs can live on the same wall or on opposite sides of the cube.
   >
   > **Features**
   > - **True 6-Walled 3D Cube:** Smooth 90° rotation across front, back, left, right, top, and bottom walls.
