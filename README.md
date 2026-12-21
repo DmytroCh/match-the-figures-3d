@@ -1,8 +1,9 @@
 # Match the Figures 3D
 
-A 6-walled **3D Rubik's-style memory cube game** built primarily for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot") as well as **PC and smartphone web browsers** (mouse, keyboard, touch swipe, and on-screen rotation arrows).
+A 6-walled **3D memory cube game** built primarily for Smart TV platforms (Vewd / Opera TV, Samsung Tizen, LG webOS, Android TV WebView) and legacy Chromium (`53+`) browsers, playable 100% with a TV remote ("pilot") as well as **PC and smartphone web browsers** (mouse, keyboard, touch swipe, and on-screen rotation arrows).
 
-- **Play Online:** https://dmytroch.github.io/match-the-figures-3d/
+- **Play Online (GitHub Pages):** https://dmytroch.github.io/match-the-figures-3d/
+- **Play on itch.io:** https://dmytroch.itch.io/match-the-figures-3d
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
 - **Repository:** https://github.com/DmytroCh/match-the-figures-3d
 - **Auto-Deploy Workflow:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) — every push to `main` automatically runs `npm run verify` (`typecheck`, `lint`, `test`, `build`, legacy Chromium 53+ QA) and publishes `dist/` to GitHub Pages.
@@ -11,7 +12,7 @@ A 6-walled **3D Rubik's-style memory cube game** built primarily for Smart TV pl
 
 ## 1. Gameplay Overview
 
-- **6-Walled 3D Cube:** Visually inspired by a Rubik's Cube, but pieces do not twist or slide — every cell on all 6 walls (`front`, `back`, `left`, `right`, `top`, `bottom`) is a flippable memory card.
+- **6-Walled 3D Cube:** Pieces do not twist or slide — every cell on all 6 walls (`front`, `back`, `left`, `right`, `top`, `bottom`) is a flippable memory card.
 - **Border-Crossing Rotation:** Navigating past any edge of the active wall with the TV remote's arrow keys smoothly rolls the entire cube 90° onto the adjacent wall and lands focus on the corresponding entry edge cell.
 - **Cross-Wall Random Pairs:** Pairs are uniformly shuffled via Fisher–Yates across all 6 walls (a pair may land on the same wall or on different walls, e.g., Front and Back).
 - **Memory Matching Loop:** Open 2 cards → matching figures remain revealed (dimmed) and increment `Pairs: found / total`; mismatched cards highlight briefly and flip back closed with a `0.5s` animation while locking conflicting input.
