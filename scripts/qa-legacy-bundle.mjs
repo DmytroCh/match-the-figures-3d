@@ -31,12 +31,10 @@ const FORBIDDEN_CSS_RULES = [
   },
 ];
 
-// Explicit allowlist of known non-fetch namespaces / pending-review endpoints in built JS/CSS
+// Explicit allowlist of non-network spec/namespace URIs in built JS/CSS (zero runtime network endpoints)
 const ALLOWED_BUNDLE_URL_PREFIXES = [
   'http://www.w3.org/2000/svg',
   'https://www.w3.org/2000/svg',
-  // Retained temporarily pending explicit Google Analytics policy decision
-  'https://www.googletagmanager.com/gtag/js',
   // Standard SystemJS/core-js spec/license references in polyfills
   'https://github.com/zloirock/core-js',
   'https://github.com/systemjs/systemjs',

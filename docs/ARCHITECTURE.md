@@ -59,8 +59,9 @@ src/
 ├── audio/
 │   └── soundEngine.ts          # Procedural Web Audio SFX + mute toggle
 ├── platform/
-│   ├── storage.ts              # Defensive localStorage wrapper with in-memory fallback
-│   └── tvExit.ts               # Tizen / webOS / Vewd exit adapter
+│   ├── device.ts               # Zero-telemetry Smart TV / mobile / desktop UA classification
+│   ├── storage.ts              # Defensive cached localStorage wrapper with in-memory fallback
+│   └── tvExit.ts               # Tizen / webOS / Vewd exit & remote key registration adapter
 └── styles/
     ├── tokens.css              # Color palette & TV 10-foot typography / safe-zone tokens
     ├── base.css                # Reset & 720p/1080p responsive safe-zone layout

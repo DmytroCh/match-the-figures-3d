@@ -127,6 +127,8 @@ match-the-figures-3d/
 │   │   ├── soundEngine.ts                # 100% original procedural Web Audio API SFX synthesizer + streak chimes
 │   │   └── soundEngine.test.ts           # Unit tests for audio synthesis, autoplay safety, mute & silent fallback
 │   ├── platform/
+│   │   ├── device.ts                     # Zero-telemetry Smart TV / mobile / desktop platform detection
+│   │   ├── device.test.ts                # Unit tests for Smart TV, mobile & iPadOS platform detection
 │   │   ├── storage.ts                    # Defensive cached localStorage wrapper with write-failure in-memory fallback
 │   │   ├── tvExit.ts                     # Platform exit & Tizen key registration adapter (Tizen → webOS → window.close)
 │   │   └── storageAndExit.test.ts        # Unit tests for storage resilience & platform exit priority
@@ -187,7 +189,7 @@ match-the-figures-3d/
 
 ## 6. Architecture, Compatibility & Persistence Notes
 
-- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`), remote focus (`src/input/`), and stage layout (`src/renderer/stageLayout.ts`) have zero CSS 3D coupling. `Css3DRenderer` is the v1 default (`~53 kB` modern / `~62 kB` legacy code gzipped; `~129–139 kB` including static media), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`), remote focus (`src/input/`), and stage layout (`src/renderer/stageLayout.ts`) have zero CSS 3D coupling. `Css3DRenderer` is the v1 default (`~52 kB` modern / `~61 kB` legacy code gzipped; `~128–137 kB` including static media), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
 - **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
 - **Local Storage Keys (`src/platform/storage.ts`):**
   - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`

@@ -11,8 +11,8 @@
 | --- | --- | --- |
 | **Strict TypeScript** (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) | `npm run typecheck` | **Passed** (0 errors) |
 | **ESLint (`typescript-eslint` type-checked)** | `npm run lint` | **Passed** (0 errors, 0 warnings) |
-| **Unit, Renderer & Integration Tests (Vitest)** | `npm run test` | **Passed** — **89 / 89 tests** across **15 test suites** |
-| **Legacy Smart TV Bundle QA** | `npm run check-legacy` | **Passed** — offline HTML, relative paths, expanded Chrome 53 CSS rules, strict Acorn ES2015 AST parse & full cold-start budget |
+| **Unit, Renderer & Integration Tests (Vitest)** | `npm run test` | **Passed** — **87 / 87 tests** across **15 test suites** |
+| **Legacy Smart TV Bundle QA** | `npm run check-legacy` | **Passed** — offline HTML, relative paths, zero external runtime URLs, expanded Chrome 53 CSS rules, strict Acorn ES2015 AST parse & full cold-start budget |
 
 ---
 
@@ -24,13 +24,13 @@ Target cold-start Smart TV budget: **< 500 kB gzipped** (including static media 
 | --- | --- | --- | --- |
 | `dist/index.html` | `2.00 kB` | `0.94 kB` | Relative `./assets/` & `./favicon.svg`, local `crossorigin` stripped for `file://` |
 | `dist/assets/index-*.css` | `24.38 kB` | `5.24 kB` | Chromium 53+ safe (no Grid, flex `gap`, `aspect-ratio`, `inset`, `backdrop-filter`, `clamp/min/max`, `:focus-visible`, or `box-shadow` keyframes) |
-| `dist/assets/index-*.js` (Modern) | `98.59 kB` | `26.56 kB` | All 75 original SVG figures, 3D cube math, engine, UI & Web Audio SFX |
-| `dist/assets/polyfills-*.js` (Modern) | `56.23 kB` | `21.45 kB` | Protects mid-era Chromium 61–87 TV browsers |
-| `dist/assets/index-legacy-*.js` (Legacy) | `123.12 kB` | `31.62 kB` | Verified via strict Acorn Chrome 53 (`ecmaVersion: 2015`) AST parse |
-| `dist/assets/polyfills-legacy-*.js` (Legacy) | `68.25 kB` | `25.77 kB` | `core-js` ES2015 polyfills + `file://`-safe SystemJS loader |
+| `dist/assets/index-*.js` (Modern) | `95.73 kB` | `25.65 kB` | All 75 original SVG figures, 3D cube math, engine, UI & Web Audio SFX |
+| `dist/assets/polyfills-*.js` (Modern) | `55.49 kB` | `21.05 kB` | Protects mid-era Chromium 61–87 TV browsers |
+| `dist/assets/index-legacy-*.js` (Legacy) | `120.19 kB` | `30.72 kB` | Verified via strict Acorn Chrome 53 (`ecmaVersion: 2015`) AST parse |
+| `dist/assets/polyfills-legacy-*.js` (Legacy) | `67.52 kB` | `25.42 kB` | `core-js` ES2015 polyfills + `file://`-safe SystemJS loader |
 | Static Media (`public/*`: QR 384×384, badge, favicon) | `~78 kB` | `76.57 kB` | Optimized `384×384` Buy Me a Coffee QR JPEG (cut from `201 kB` to `65 kB`) |
-| **Total Modern Transfer (Code + Media)** | — | **`129.49 kB`** | `52.91 kB` code + `76.57 kB` media (**~25.9%** of 500 kB TV budget) |
-| **Total Legacy Chromium 53+ Transfer (Code + Media)** | — | **`138.64 kB`** | `62.07 kB` code + `76.57 kB` media (**~27.7%** of 500 kB TV budget) |
+| **Total Modern Transfer (Code + Media)** | — | **`128.21 kB`** | `51.63 kB` code + `76.57 kB` media (**~25.6%** of 500 kB TV budget) |
+| **Total Legacy Chromium 53+ Transfer (Code + Media)** | — | **`137.43 kB`** | `60.85 kB` code + `76.57 kB` media (**~27.5%** of 500 kB TV budget) |
 
 ---
 
@@ -47,3 +47,4 @@ Target cold-start Smart TV budget: **< 500 kB gzipped** (including static media 
 - **1280×720 (720p HD TV) & 1920×1080 (1080p Full HD / 4K TV):** Start screen, Game Menu, HUD, and Bottom Legend scale cleanly via `@media (min-width: 1600px) and (min-height: 900px)` inside the 5% overscan safe zone with matched modal specificity.
 - **Desktop Embeds (`960×540`) & Mobile Viewports (Portrait & Landscape):** `computeSupportLayout` checks both stage width and stage height so the Support QR card never overflows short landscape viewports; narrow landscape phone HUDs keep `☰ Menu` visible; responsive Gallery D-pad navigation dynamically matches 6-, 4-, and 3-column CSS breakpoints.
 - **Original Figure Library (`/?gallery=1` & `figureCatalog.test.ts`):** All **75 / 75** original geometric SVG figures pass strict SVG 1.1 checks (zero `rgba()` presentation attributes, zero duplicates, zero scripts/handlers, zero external URLs).
+- **Offline & Network Hygiene:** **0 external-origin requests** and **0 third-party scripts injected** — verified both by `appIntegration.test.ts` and `qa-legacy-bundle.mjs`'s strict bundle URL allowlist.

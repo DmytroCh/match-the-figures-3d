@@ -411,9 +411,12 @@ describe('App DOM & Wiring Integration', () => {
     cleanup();
   });
 
-  it('auto-pauses on document visibilitychange, preserves bfcache pagehide, and cleans up all listeners/DOM on dispose()', () => {
+  it('auto-pauses on document visibilitychange, injects zero third-party scripts, and cleans up all listeners/DOM on dispose()', () => {
     const env = installFakeBrowserEnv();
     const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    // Strictly offline: zero third-party scripts injected into document.head
+    expect(env.doc.head.children).toHaveLength(0);
 
     // Start playing
     env.dispatchKeyDown({ key: 'Enter' });

@@ -102,10 +102,18 @@ describe('qa-legacy-bundle validators', () => {
       ),
     ).toThrow(/Unallowlisted external URL/);
 
+    // Third-party telemetry endpoints like Google Tag Manager are strictly blocked in offline builds
+    expect(() =>
+      validateBundleExternalUrls(
+        'const src = "https://www.googletagmanager.com/gtag/js?id=G-TEST";',
+        'app.js',
+      ),
+    ).toThrow(/Unallowlisted external URL/);
+
     // Prefix boundary check: subdomain/suffix spoof must be rejected
     expect(() =>
       validateBundleExternalUrls(
-        'fetch("https://www.googletagmanager.com/gtag/js.evil.com");',
+        'const ns = "http://www.w3.org/2000/svg.evil.com";',
         'app.js',
       ),
     ).toThrow(/Unallowlisted external URL/);

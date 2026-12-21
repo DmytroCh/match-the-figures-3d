@@ -9,11 +9,10 @@ import type { GameSnapshot } from './core/types';
 import { FocusManager, type UiStateSnapshot } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
 import {
-  GameAnalytics,
   detectTvPlatform,
+  isSmartTvPlatform,
   isTouchMobilePlatform,
-  type TvPlatform,
-} from './platform/analytics';
+} from './platform/device';
 import { SafeStorage } from './platform/storage';
 import { exitTvApp, registerTvKeys } from './platform/tvExit';
 import { Css3DRenderer } from './renderer/css3dRenderer';
@@ -39,24 +38,12 @@ function isGalleryMode(): boolean {
   }
 }
 
-function isSmartTvPlatform(platform: TvPlatform): boolean {
-  return (
-    platform === 'tizen' ||
-    platform === 'webos' ||
-    platform === 'vewd' ||
-    platform === 'android_tv' ||
-    platform === 'smart_tv'
-  );
-}
-
 export function bootstrapGame(
   root: HTMLElement,
   initialMode: 'start' | 'gallery' = 'start',
 ): () => void {
   const storage = new SafeStorage();
   const savedSettings = storage.loadSettings();
-  const analytics = new GameAnalytics();
-  analytics.init();
   registerTvKeys();
 
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
@@ -76,8 +63,6 @@ export function bootstrapGame(
   let exitStatusMessage = '';
   let exitNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   let lastWinWasNewBest = false;
-  let roundActive = false;
-  let lastActiveSnapshot: GameSnapshot | null = null;
   let lastSupportPlacement: 'side' | 'hud' | null = null;
   let resizeRafHandle: number | null = null;
 
@@ -299,18 +284,6 @@ export function bootstrapGame(
     renderer.onEvent(event);
     switch (event.type) {
       case 'board_reset':
-        if (roundActive && lastActiveSnapshot) {
-          analytics.trackGameAbandon({
-            difficulty: lastActiveSnapshot.difficulty,
-            gridSize: lastActiveSnapshot.gridSize,
-            elapsedMs: lastActiveSnapshot.elapsedMs,
-            foundPairs: lastActiveSnapshot.foundPairs,
-            totalPairs: lastActiveSnapshot.totalPairs,
-            moves: lastActiveSnapshot.moves,
-          });
-        }
-        roundActive = false;
-        lastActiveSnapshot = null;
         lastWinWasNewBest = false;
         sound.resetStreak();
         syncHudGame(event.snapshot);
@@ -322,21 +295,10 @@ export function bootstrapGame(
         sound.playRotate();
         break;
       case 'card_opened':
-        if (!roundActive) {
-          roundActive = true;
-          analytics.trackGameStart({
-            difficulty: event.snapshot.difficulty,
-            gridSize: event.snapshot.gridSize,
-          });
-        }
-        lastActiveSnapshot = event.snapshot;
         sound.playFlip();
         syncHudGame(event.snapshot);
         break;
       case 'pair_matched':
-        if (roundActive) {
-          lastActiveSnapshot = event.snapshot;
-        }
         // Suppress match chime on final pair so it does not clash with playWin()
         if (event.snapshot.phase !== 'won') {
           sound.playMatch();
@@ -344,15 +306,10 @@ export function bootstrapGame(
         syncHudGame(event.snapshot);
         break;
       case 'pair_mismatched':
-        if (roundActive) {
-          lastActiveSnapshot = event.snapshot;
-        }
         sound.playMismatch();
         syncHudGame(event.snapshot);
         break;
       case 'game_won': {
-        roundActive = false;
-        lastActiveSnapshot = null;
         sound.playWin();
         const outcome = storage.recordResult(
           event.snapshot.difficulty,
@@ -361,23 +318,11 @@ export function bootstrapGame(
         );
         lastWinWasNewBest = outcome.isNewBest;
         syncHudGame(event.snapshot);
-        analytics.trackGameComplete({
-          difficulty: event.snapshot.difficulty,
-          gridSize: event.snapshot.gridSize,
-          elapsedMs: event.snapshot.elapsedMs,
-          moves: event.snapshot.moves,
-          isNewBest: outcome.isNewBest,
-        });
         focusManager.showWin();
         return;
       }
       case 'cards_closed':
       case 'paused':
-        if (roundActive) {
-          lastActiveSnapshot = event.snapshot;
-        }
-        syncHudGame(event.snapshot);
-        break;
       case 'resumed':
         syncHudGame(event.snapshot);
         break;
@@ -452,27 +397,8 @@ export function bootstrapGame(
     }
   };
 
-  const handlePageHide = (event?: PageTransitionEvent): void => {
+  const handlePageHide = (): void => {
     clearExitNoticeTimer();
-    // Preserve roundActive across bfcache freeze/restore
-    if (event && event.persisted) {
-      return;
-    }
-    if (!roundActive) {
-      return;
-    }
-    const snap = engine.getSnapshot();
-    roundActive = false;
-    lastActiveSnapshot = null;
-    analytics.trackGameAbandon({
-      difficulty: snap.difficulty,
-      gridSize: snap.gridSize,
-      elapsedMs: snap.elapsedMs,
-      foundPairs: snap.foundPairs,
-      totalPairs: snap.totalPairs,
-      moves: snap.moves,
-      useBeacon: true,
-    });
   };
 
   window.addEventListener('resize', handleResize);
