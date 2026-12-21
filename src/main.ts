@@ -6,20 +6,30 @@ import './styles/ui.css';
 import { SoundEngine } from './audio/soundEngine';
 import { GameEngine } from './core/gameEngine';
 import type { GameSnapshot } from './core/types';
-import { FocusManager } from './input/focusManager';
+import { FocusManager, type UiStateSnapshot } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
-import { GameAnalytics, isTouchMobilePlatform } from './platform/analytics';
-import { SafeStorage } from './platform/storage';
-import { exitTvApp } from './platform/tvExit';
 import {
-  Css3DRenderer,
-  computeCubeLayout,
-  computeSupportLayout,
-} from './renderer/css3dRenderer';
+  GameAnalytics,
+  detectTvPlatform,
+  isTouchMobilePlatform,
+  type TvPlatform,
+} from './platform/analytics';
+import { SafeStorage } from './platform/storage';
+import { exitTvApp, registerTvKeys } from './platform/tvExit';
+import { Css3DRenderer } from './renderer/css3dRenderer';
 import type { GameRenderer } from './renderer/gameRenderer';
+import {
+  computeCubeLayout,
+  computeGalleryColumns,
+  computeSupportLayout,
+} from './renderer/stageLayout';
 import { createStageBackdrop } from './ui/backgroundBackdrop';
 import { TvHud } from './ui/hud';
 import { TvModals } from './ui/modals';
+
+const EXIT_FALLBACK_MESSAGE =
+  'If the browser prevented closing, you may close this tab safely.';
+const TV_EXIT_NOTICE_DELAY_MS = 200;
 
 function isGalleryMode(): boolean {
   try {
@@ -27,6 +37,16 @@ function isGalleryMode(): boolean {
   } catch {
     return false;
   }
+}
+
+function isSmartTvPlatform(platform: TvPlatform): boolean {
+  return (
+    platform === 'tizen' ||
+    platform === 'webos' ||
+    platform === 'vewd' ||
+    platform === 'android_tv' ||
+    platform === 'smart_tv'
+  );
 }
 
 export function bootstrapGame(
@@ -37,6 +57,16 @@ export function bootstrapGame(
   const savedSettings = storage.loadSettings();
   const analytics = new GameAnalytics();
   analytics.init();
+  registerTvKeys();
+
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const rawUa = nav?.userAgent ?? '';
+  const tvPlatform = detectTvPlatform(rawUa);
+  const isTvPlatform = isSmartTvPlatform(tvPlatform);
+  const isTouchMobile = isTouchMobilePlatform(
+    rawUa,
+    typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0,
+  );
 
   const engine = new GameEngine({ difficulty: savedSettings.difficulty });
   const renderer: GameRenderer = new Css3DRenderer();
@@ -44,9 +74,28 @@ export function bootstrapGame(
   const sound = new SoundEngine({ enabled: savedSettings.soundEnabled });
 
   let exitStatusMessage = '';
+  let exitNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   let lastWinWasNewBest = false;
   let roundActive = false;
   let lastActiveSnapshot: GameSnapshot | null = null;
+  let lastSupportPlacement: 'side' | 'hud' | null = null;
+  let resizeRafHandle: number | null = null;
+
+  const clearExitNoticeTimer = (): void => {
+    if (exitNoticeTimer !== null) {
+      clearTimeout(exitNoticeTimer);
+      exitNoticeTimer = null;
+    }
+  };
+
+  const showExitFallbackNotice = (): void => {
+    exitStatusMessage = EXIT_FALLBACK_MESSAGE;
+    if (focusManager.getState().mode !== 'confirm_exit') {
+      focusManager.openConfirmExit();
+    } else {
+      syncModals();
+    }
+  };
 
   const focusManager = new FocusManager({
     engine,
@@ -71,22 +120,27 @@ export function bootstrapGame(
         });
       },
       onExitConfirmed: () => {
+        clearExitNoticeTimer();
         const result = exitTvApp();
-        if (result === 'unsupported' || result === 'window_close') {
-          exitStatusMessage =
-            'If the browser prevented closing, you may close this tab safely.';
-          if (focusManager.getState().mode !== 'confirm_exit') {
-            focusManager.openConfirmExit();
+        if (result === 'unsupported') {
+          showExitFallbackNotice();
+        } else if (result === 'window_close') {
+          if (isTvPlatform) {
+            exitNoticeTimer = setTimeout(() => {
+              exitNoticeTimer = null;
+              showExitFallbackNotice();
+            }, TV_EXIT_NOTICE_DELAY_MS);
           } else {
-            syncModals();
+            showExitFallbackNotice();
           }
         }
       },
       onUiSound: (cue) => {
-        sound.unlock();
         if (cue === 'confirm') {
+          sound.unlock();
           sound.playUiConfirm();
         } else {
+          // Never call sound.unlock() on passive hover moves; playMove safely no-ops if suspended
           sound.playMove();
         }
       },
@@ -106,63 +160,68 @@ export function bootstrapGame(
     },
   });
 
-  const modals = new TvModals({
-    onSelectStartDifficulty: (difficulty) => {
-      focusManager.selectStartDifficulty(difficulty);
+  const modals = new TvModals(
+    {
+      onSelectStartDifficulty: (difficulty) => {
+        focusManager.selectStartDifficulty(difficulty);
+      },
+      onStartGame: (difficulty) => {
+        sound.unlock();
+        focusManager.startGame(difficulty);
+      },
+      onSelectMenuItem: (item) => {
+        focusManager.selectMenuItem(item);
+      },
+      onActivateMenuItem: (item) => {
+        sound.unlock();
+        focusManager.activateMenuItem(item);
+      },
+      onSelectGalleryIndex: (index) => {
+        focusManager.selectGalleryIndex(index);
+      },
+      onFocusGalleryBack: () => {
+        focusManager.focusGalleryBack();
+      },
+      onCloseGallery: () => {
+        sound.unlock();
+        focusManager.closeGallery();
+      },
+      onCloseContacts: () => {
+        sound.unlock();
+        focusManager.closeContacts();
+      },
+      onSelectExitItem: (item) => {
+        focusManager.selectExitItem(item);
+      },
+      onActivateExitItem: (item) => {
+        sound.unlock();
+        focusManager.activateExitItem(item);
+      },
+      onSelectWinItem: (item) => {
+        focusManager.selectWinItem(item);
+      },
+      onActivateWinItem: (item) => {
+        sound.unlock();
+        focusManager.activateWinItem(item);
+      },
+      onBackdropClose: () => {
+        sound.unlock();
+        const mode = focusManager.getState().mode;
+        if (
+          mode === 'menu' ||
+          mode === 'gallery' ||
+          mode === 'contacts' ||
+          mode === 'confirm_exit'
+        ) {
+          focusManager.handleAction('back');
+        }
+      },
     },
-    onStartGame: (difficulty) => {
-      focusManager.startGame(difficulty);
-    },
-    onSelectMenuItem: (item) => {
-      focusManager.selectMenuItem(item);
-    },
-    onActivateMenuItem: (item) => {
-      focusManager.activateMenuItem(item);
-    },
-    onSelectGalleryIndex: (index) => {
-      focusManager.selectGalleryIndex(index);
-    },
-    onFocusGalleryBack: () => {
-      focusManager.focusGalleryBack();
-    },
-    onCloseGallery: () => {
-      focusManager.closeGallery();
-    },
-    onCloseContacts: () => {
-      focusManager.closeContacts();
-    },
-    onSelectExitItem: (item) => {
-      focusManager.selectExitItem(item);
-    },
-    onActivateExitItem: (item) => {
-      focusManager.activateExitItem(item);
-    },
-    onSelectWinItem: (item) => {
-      focusManager.selectWinItem(item);
-    },
-    onActivateWinItem: (item) => {
-      focusManager.activateWinItem(item);
-    },
-    onBackdropClose: () => {
-      const mode = focusManager.getState().mode;
-      if (
-        mode === 'menu' ||
-        mode === 'gallery' ||
-        mode === 'contacts' ||
-        mode === 'confirm_exit'
-      ) {
-        focusManager.handleAction('back');
-      }
-    },
-  });
+    { isTvPlatform },
+  );
 
   // --- Mount TV Layout ---
   root.innerHTML = '';
-  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
-  const isTouchMobile = isTouchMobilePlatform(
-    nav?.userAgent ?? '',
-    typeof nav?.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0,
-  );
   root.classList.toggle('is-touch-device', isTouchMobile);
 
   const backdrop = createStageBackdrop();
@@ -181,25 +240,30 @@ export function bootstrapGame(
   root.appendChild(hud.legendEl);
   root.appendChild(modals.scrimEl);
 
-  function syncModals(): void {
-    const ui = focusManager.getState();
+  function syncModals(
+    ui: UiStateSnapshot = focusManager.getState(),
+    snapshot: GameSnapshot = engine.getSnapshot(),
+  ): void {
     if (ui.mode !== 'confirm_exit') {
       exitStatusMessage = '';
+      clearExitNoticeTimer();
     }
     modals.render({
       ui,
-      snapshot: engine.getSnapshot(),
+      snapshot,
       getBestRecord: (difficulty) => storage.loadBestRecord(difficulty),
       isNewBest: lastWinWasNewBest,
       exitStatusMessage,
     });
   }
 
-  function syncHud(snapshot: GameSnapshot = engine.getSnapshot()): void {
-    const ui = focusManager.getState();
-    hud.updateGame(snapshot, storage.loadBestRecord(snapshot.difficulty));
+  function syncHudUi(ui: UiStateSnapshot = focusManager.getState()): void {
     hud.updateUi(ui);
     stageEl.classList.toggle('is-playing', ui.mode === 'playing');
+  }
+
+  function syncHudGame(snapshot: GameSnapshot = engine.getSnapshot()): void {
+    hud.updateGame(snapshot, storage.loadBestRecord(snapshot.difficulty));
   }
 
   const initialSnapshot = engine.getSnapshot();
@@ -215,10 +279,7 @@ export function bootstrapGame(
     onCardActivate: (cardId) => {
       sound.unlock();
       if (focusManager.getState().mode === 'playing') {
-        engine.focusCardById(cardId);
-        if (engine.getFocusedCardId() === cardId) {
-          engine.openFocusedCard();
-        }
+        engine.openCardById(cardId);
       }
     },
     onCubeRotate: (direction) => {
@@ -229,8 +290,10 @@ export function bootstrapGame(
     },
   });
 
-  syncHud(initialSnapshot);
-  syncModals();
+  const initialUi = focusManager.getState();
+  syncHudGame(initialSnapshot);
+  syncHudUi(initialUi);
+  syncModals(initialUi, initialSnapshot);
 
   const unsubscribeEngine = engine.subscribe((event) => {
     renderer.onEvent(event);
@@ -250,6 +313,7 @@ export function bootstrapGame(
         lastActiveSnapshot = null;
         lastWinWasNewBest = false;
         sound.resetStreak();
+        syncHudGame(event.snapshot);
         break;
       case 'focus_moved':
         sound.playMove();
@@ -267,18 +331,24 @@ export function bootstrapGame(
         }
         lastActiveSnapshot = event.snapshot;
         sound.playFlip();
+        syncHudGame(event.snapshot);
         break;
       case 'pair_matched':
         if (roundActive) {
           lastActiveSnapshot = event.snapshot;
         }
-        sound.playMatch();
+        // Suppress match chime on final pair so it does not clash with playWin()
+        if (event.snapshot.phase !== 'won') {
+          sound.playMatch();
+        }
+        syncHudGame(event.snapshot);
         break;
       case 'pair_mismatched':
         if (roundActive) {
           lastActiveSnapshot = event.snapshot;
         }
         sound.playMismatch();
+        syncHudGame(event.snapshot);
         break;
       case 'game_won': {
         roundActive = false;
@@ -290,6 +360,7 @@ export function bootstrapGame(
           event.snapshot.moves,
         );
         lastWinWasNewBest = outcome.isNewBest;
+        syncHudGame(event.snapshot);
         analytics.trackGameComplete({
           difficulty: event.snapshot.difficulty,
           gridSize: event.snapshot.gridSize,
@@ -305,16 +376,17 @@ export function bootstrapGame(
         if (roundActive) {
           lastActiveSnapshot = event.snapshot;
         }
+        syncHudGame(event.snapshot);
         break;
       case 'resumed':
+        syncHudGame(event.snapshot);
         break;
     }
-    syncHud(event.snapshot);
   });
 
-  const unsubscribeFocus = focusManager.subscribe(() => {
-    syncHud();
-    syncModals();
+  const unsubscribeFocus = focusManager.subscribe((ui) => {
+    syncHudUi(ui);
+    syncModals(ui);
   });
 
   const unsubscribeRemote = remote.subscribe((action) => {
@@ -330,16 +402,62 @@ export function bootstrapGame(
     }
   }, 250);
 
-  const handleResize = (): void => {
+  const performResize = (): void => {
+    const viewportW =
+      typeof window.innerWidth === 'number' && window.innerWidth > 0
+        ? window.innerWidth
+        : stageEl.clientWidth || 1280;
+    focusManager.setGalleryColumns(computeGalleryColumns(viewportW));
+
     const stageW = stageEl.clientWidth || 1280;
-    const stageH = stageEl.clientHeight || 720;
-    renderer.resize(stageW, stageH);
+    let stageH = stageEl.clientHeight || 720;
     const cubeLayout = computeCubeLayout(stageW, stageH);
-    hud.setSupportLayout(
-      computeSupportLayout(stageW, cubeLayout.cubeSizePx, cubeLayout.arrowOffsetPx),
+    const supportLayout = computeSupportLayout(
+      stageW,
+      stageH,
+      cubeLayout.cubeSizePx,
+      cubeLayout.arrowOffsetPx,
     );
+    hud.setSupportLayout(supportLayout);
+
+    // If toggling HUD brand <-> support button altered header height, re-measure stage height
+    if (supportLayout.placement !== lastSupportPlacement) {
+      lastSupportPlacement = supportLayout.placement;
+      stageH = stageEl.clientHeight || stageH;
+    }
+    renderer.resize(stageW, stageH);
   };
-  const handlePageHide = (): void => {
+
+  const handleResize = (): void => {
+    if (typeof window.requestAnimationFrame === 'function') {
+      if (resizeRafHandle !== null) {
+        return;
+      }
+      resizeRafHandle = window.requestAnimationFrame(() => {
+        resizeRafHandle = null;
+        performResize();
+      });
+    } else {
+      performResize();
+    }
+  };
+
+  const handleVisibilityChange = (): void => {
+    if (
+      typeof document !== 'undefined' &&
+      document.hidden &&
+      focusManager.getState().mode === 'playing'
+    ) {
+      focusManager.openMenu();
+    }
+  };
+
+  const handlePageHide = (event?: PageTransitionEvent): void => {
+    clearExitNoticeTimer();
+    // Preserve roundActive across bfcache freeze/restore
+    if (event && event.persisted) {
+      return;
+    }
     if (!roundActive) {
       return;
     }
@@ -356,20 +474,35 @@ export function bootstrapGame(
       useBeacon: true,
     });
   };
+
   window.addEventListener('resize', handleResize);
   window.addEventListener('orientationchange', handleResize);
   window.addEventListener('pagehide', handlePageHide);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
   const visualViewport = window.visualViewport;
   if (visualViewport && typeof visualViewport.addEventListener === 'function') {
     visualViewport.addEventListener('resize', handleResize);
   }
-  handleResize();
+  performResize();
 
   return () => {
+    clearExitNoticeTimer();
+    if (
+      resizeRafHandle !== null &&
+      typeof window.cancelAnimationFrame === 'function'
+    ) {
+      window.cancelAnimationFrame(resizeRafHandle);
+      resizeRafHandle = null;
+    }
     window.clearInterval(timerInterval);
     window.removeEventListener('resize', handleResize);
     window.removeEventListener('orientationchange', handleResize);
     window.removeEventListener('pagehide', handlePageHide);
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
     if (visualViewport && typeof visualViewport.removeEventListener === 'function') {
       visualViewport.removeEventListener('resize', handleResize);
     }
@@ -383,6 +516,8 @@ export function bootstrapGame(
     hud.destroy();
     modals.destroy();
     engine.destroy();
+    root.classList.remove('is-touch-device');
+    root.innerHTML = '';
   };
 }
 

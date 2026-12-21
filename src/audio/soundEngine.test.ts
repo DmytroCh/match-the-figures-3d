@@ -1,35 +1,56 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SoundEngine, type AudioContextLike } from './soundEngine';
 
-function createMockAudioContext(): {
+function createMockAudioContext(initialState: string = 'suspended'): {
   readonly ctx: AudioContextLike;
   readonly startedFreqs: number[];
   readonly resumeSpy: ReturnType<typeof vi.fn>;
   readonly closeSpy: ReturnType<typeof vi.fn>;
+  readonly disconnectSpy: ReturnType<typeof vi.fn>;
+  readonly triggerAllEnded: () => void;
+  setState: (state: string) => void;
 } {
   const startedFreqs: number[] = [];
-  const resumeSpy = vi.fn();
-  const closeSpy = vi.fn();
+  const endedCallbacks: Array<() => void> = [];
+  let state = initialState;
+  const resumeSpy = vi.fn(() => {
+    state = 'running';
+    return Promise.resolve();
+  });
+  const closeSpy = vi.fn(() => {
+    state = 'closed';
+    return Promise.resolve();
+  });
+  const disconnectSpy = vi.fn();
 
   const ctx: AudioContextLike = {
     currentTime: 1.0,
-    state: 'suspended',
+    get state(): string {
+      return state;
+    },
     destination: {},
     resume: resumeSpy,
     close: closeSpy,
-    createOscillator: () => ({
-      type: 'sine',
-      frequency: {
-        setValueAtTime: (val) => {
-          startedFreqs.push(val);
+    createOscillator: () => {
+      const osc = {
+        type: 'sine' as OscillatorType,
+        onended: null as (() => void) | null,
+        frequency: {
+          setValueAtTime: (val: number) => {
+            startedFreqs.push(val);
+          },
+          exponentialRampToValueAtTime: () => undefined,
+          linearRampToValueAtTime: () => undefined,
         },
-        exponentialRampToValueAtTime: () => undefined,
-        linearRampToValueAtTime: () => undefined,
-      },
-      connect: () => undefined,
-      start: () => undefined,
-      stop: () => undefined,
-    }),
+        connect: () => undefined,
+        disconnect: disconnectSpy,
+        start: () => undefined,
+        stop: () => {
+          endedCallbacks.push(() => osc.onended?.());
+        },
+      };
+      return osc;
+    },
     createGain: () => ({
       gain: {
         setValueAtTime: () => undefined,
@@ -37,10 +58,26 @@ function createMockAudioContext(): {
         linearRampToValueAtTime: () => undefined,
       },
       connect: () => undefined,
+      disconnect: disconnectSpy,
     }),
   };
 
-  return { ctx, startedFreqs, resumeSpy, closeSpy };
+  return {
+    ctx,
+    startedFreqs,
+    resumeSpy,
+    closeSpy,
+    disconnectSpy,
+    triggerAllEnded: () => {
+      const copy = endedCallbacks.splice(0);
+      for (const cb of copy) {
+        cb();
+      }
+    },
+    setState: (next: string) => {
+      state = next;
+    },
+  };
 }
 
 describe('SoundEngine', () => {
@@ -125,5 +162,47 @@ describe('SoundEngine', () => {
     // Flush microtask queue to ensure no unhandled rejection escapes
     await Promise.resolve();
     await Promise.resolve();
+  });
+
+  it('does not queue oscillators while suspended, recovers iOS interrupted state, memoizes null context, and disconnects nodes onended', () => {
+    const suspendedMock = createMockAudioContext('suspended');
+    // Override resume to stay suspended (simulating blocked autoplay before user gesture)
+    const blockedCtx: AudioContextLike = {
+      ...suspendedMock.ctx,
+      get state(): string {
+        return 'suspended';
+      },
+      resume: () => Promise.resolve(),
+    };
+    const blockedSound = new SoundEngine({
+      enabled: true,
+      createContext: () => blockedCtx,
+    });
+    blockedSound.playMove();
+    blockedSound.playFlip();
+    expect(suspendedMock.startedFreqs).toHaveLength(0);
+    blockedSound.destroy();
+
+    // iOS 'interrupted' state must be resumed on unlock() and nodes disconnected onended
+    const iosMock = createMockAudioContext('interrupted');
+    const iosSound = new SoundEngine({
+      enabled: true,
+      createContext: () => iosMock.ctx,
+    });
+    iosSound.unlock();
+    expect(iosMock.resumeSpy).toHaveBeenCalledTimes(1);
+    iosSound.playFlip();
+    expect(iosMock.startedFreqs).toHaveLength(1);
+    iosMock.triggerAllEnded();
+    expect(iosMock.disconnectSpy).toHaveBeenCalledTimes(2);
+    iosSound.destroy();
+
+    // Permanent unavailability is memoized (no repeated constructor calls)
+    const nullFactory = vi.fn(() => null);
+    const unavailableSound = new SoundEngine({ enabled: true, createContext: nullFactory });
+    unavailableSound.unlock();
+    unavailableSound.playMove();
+    unavailableSound.playFlip();
+    expect(nullFactory).toHaveBeenCalledTimes(1);
   });
 });

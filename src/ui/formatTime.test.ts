@@ -10,4 +10,10 @@ describe('formatElapsedTime', () => {
     expect(formatElapsedTime(3_599_000)).toBe('59:59');
     expect(formatElapsedTime(3_661_000)).toBe('01:01:01');
   });
+
+  it('guards non-finite inputs cleanly without returning NaN or Infinity strings', () => {
+    expect(formatElapsedTime(Number.NaN)).toBe('00:00');
+    expect(formatElapsedTime(Number.POSITIVE_INFINITY)).toBe('00:00');
+    expect(formatElapsedTime(Number.NEGATIVE_INFINITY)).toBe('00:00');
+  });
 });

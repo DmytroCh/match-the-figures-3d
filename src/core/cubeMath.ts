@@ -65,11 +65,11 @@ export const FACE_BASES: Readonly<Record<FaceId, FaceBasis>> = {
   },
 };
 
-export const IDENTITY_MAT3: Mat3 = [
+export const IDENTITY_MAT3: Mat3 = Object.freeze([
   1, 0, 0,
   0, 1, 0,
   0, 0, 1,
-];
+] as const);
 
 /**
  * World-space 90-degree step matrices for rolling the cube when navigating
@@ -79,28 +79,28 @@ export const IDENTITY_MAT3: Mat3 = [
  * - 'up':    Top face rolls to Front (+90 deg around +X)
  * - 'down':  Bottom face rolls to Front (-90 deg around +X)
  */
-const STEP_ROTATIONS: Readonly<Record<Direction, Mat3>> = {
-  right: [
+const STEP_ROTATIONS: Readonly<Record<Direction, Mat3>> = Object.freeze({
+  right: Object.freeze([
     0, 0, -1,
     0, 1, 0,
     1, 0, 0,
-  ],
-  left: [
+  ] as const),
+  left: Object.freeze([
     0, 0, 1,
     0, 1, 0,
     -1, 0, 0,
-  ],
-  up: [
+  ] as const),
+  up: Object.freeze([
     1, 0, 0,
     0, 0, -1,
     0, 1, 0,
-  ],
-  down: [
+  ] as const),
+  down: Object.freeze([
     1, 0, 0,
     0, 0, 1,
     0, -1, 0,
-  ],
-};
+  ] as const),
+});
 
 function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
@@ -160,6 +160,17 @@ export interface GridCoord {
   readonly col: number;
 }
 
+function assertFrontPlaneAligned(orientation: Mat3, face: FaceId): FaceBasis {
+  const basis = FACE_BASES[face];
+  const normalWorld = transformVec3(orientation, basis.normal);
+  if (normalWorld.x !== 0 || normalWorld.y !== 0 || normalWorld.z !== 1) {
+    throw new Error(
+      `Face "${face}" is not aligned with the front screen plane (normalWorld=${JSON.stringify(normalWorld)}).`,
+    );
+  }
+  return basis;
+}
+
 /**
  * Maps a screen-space grid coordinate (screenRow, screenCol) on the currently
  * facing wall into that wall's fixed face-local (localRow, localCol).
@@ -171,7 +182,7 @@ export function screenToLocalCoord(
   screenRow: number,
   screenCol: number,
 ): GridCoord {
-  const basis = FACE_BASES[face];
+  const basis = assertFrontPlaneAligned(orientation, face);
   const uWorld = transformVec3(orientation, basis.u);
   const vWorld = transformVec3(orientation, basis.v);
   const half = (gridSize - 1) / 2;
@@ -200,7 +211,7 @@ export function localToScreenCoord(
   localRow: number,
   localCol: number,
 ): GridCoord {
-  const basis = FACE_BASES[face];
+  const basis = assertFrontPlaneAligned(orientation, face);
   const uWorld = transformVec3(orientation, basis.u);
   const vWorld = transformVec3(orientation, basis.v);
   const half = (gridSize - 1) / 2;
@@ -243,7 +254,10 @@ export function computeFocusTilt(
   gridSize: number,
   maxTiltDeg = 12,
 ): FocusTiltDeg {
-  const maxIndex = Math.max(1, gridSize - 1);
+  if (gridSize <= 1) {
+    return { rotateX: 0, rotateY: 0 };
+  }
+  const maxIndex = gridSize - 1;
   const normX = (screenCol / maxIndex) * 2 - 1; // -1 (left) .. +1 (right)
   const normY = (screenRow / maxIndex) * 2 - 1; // -1 (top)  .. +1 (bottom)
   return {
@@ -261,7 +275,8 @@ export function getFaceIconRotationDeg(
   orientation: Mat3,
   face: FaceId,
 ): IconRotationDeg {
-  const uWorld = transformVec3(orientation, FACE_BASES[face].u);
+  const basis = assertFrontPlaneAligned(orientation, face);
+  const uWorld = transformVec3(orientation, basis.u);
 
   // Face local +X (u) in world space (+X right, +Y up):
   if (uWorld.x === 1 && uWorld.y === 0) {
@@ -340,6 +355,57 @@ export function mat3ToQuaternion(m: Mat3): Quaternion {
   };
 }
 
+const HALF_SQRT2 = Math.SQRT1_2;
+
+const STEP_QUATERNIONS: Readonly<Record<Direction, Quaternion>> = Object.freeze({
+  right: Object.freeze({ x: 0, y: -HALF_SQRT2, z: 0, w: HALF_SQRT2 }),
+  left: Object.freeze({ x: 0, y: HALF_SQRT2, z: 0, w: HALF_SQRT2 }),
+  up: Object.freeze({ x: HALF_SQRT2, y: 0, z: 0, w: HALF_SQRT2 }),
+  down: Object.freeze({ x: -HALF_SQRT2, y: 0, z: 0, w: HALF_SQRT2 }),
+});
+
+function multiplyQuaternions(a: Quaternion, b: Quaternion): Quaternion {
+  return {
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  };
+}
+
+/**
+ * Resolves the 180-degree antipodal sign ambiguity (`dot(from, target) ≈ 0`) so
+ * rapid double-turns spin continuously along the intended rotation direction
+ * rather than reversing direction.
+ */
+export function alignTargetQuaternionForDirection(
+  from: Quaternion,
+  target: Quaternion,
+  direction?: Direction,
+): Quaternion {
+  const dot = from.x * target.x + from.y * target.y + from.z * target.z + from.w * target.w;
+  if (Math.abs(dot) >= 1e-4 || !direction) {
+    return target;
+  }
+
+  const expectedHalfway = multiplyQuaternions(STEP_QUATERNIONS[direction], from);
+  const halfDot =
+    target.x * expectedHalfway.x +
+    target.y * expectedHalfway.y +
+    target.z * expectedHalfway.z +
+    target.w * expectedHalfway.w;
+
+  if (halfDot < 0) {
+    return {
+      x: normalizeZero(-target.x),
+      y: normalizeZero(-target.y),
+      z: normalizeZero(-target.z),
+      w: normalizeZero(-target.w),
+    };
+  }
+  return target;
+}
+
 /**
  * Spherical linear interpolation (shortest arc) between two unit quaternions.
  */
@@ -350,7 +416,8 @@ export function slerpQuaternion(a: Quaternion, b: Quaternion, t: number): Quater
   let bz = b.z;
   let bw = b.w;
 
-  if (dot < 0) {
+  // Preserve pre-aligned 180-degree hemisphere when dot is tiny negative float epsilon (-2.22e-16)
+  if (dot < -1e-4) {
     dot = -dot;
     bx = -bx;
     by = -by;

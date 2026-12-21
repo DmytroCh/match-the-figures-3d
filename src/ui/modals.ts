@@ -17,6 +17,15 @@ import {
 import { formatElapsedTime } from './formatTime';
 
 export const SUPPORT_EMAIL = 'figuresmatch@gmail.com';
+const MODAL_TITLE_ID = 'mtf3d-modal-title';
+
+export interface ModalRenderContext {
+  readonly ui: UiStateSnapshot;
+  readonly snapshot: GameSnapshot;
+  readonly getBestRecord: (difficulty: DifficultyId) => BestRecord | null;
+  readonly isNewBest: boolean;
+  readonly exitStatusMessage: string;
+}
 
 export interface TvModalsCallbacks {
   readonly onSelectStartDifficulty: (difficulty: DifficultyId) => void;
@@ -34,19 +43,15 @@ export interface TvModalsCallbacks {
   readonly onBackdropClose?: () => void;
 }
 
-export interface ModalRenderContext {
-  readonly ui: UiStateSnapshot;
-  readonly snapshot: GameSnapshot;
-  readonly getBestRecord: (difficulty: DifficultyId) => BestRecord | null;
-  readonly isNewBest: boolean;
-  readonly exitStatusMessage: string;
+export interface TvModalsOptions {
+  readonly isTvPlatform?: boolean;
 }
 
 interface MountedGalleryRefs {
   readonly scrollEl: HTMLDivElement;
   readonly activeLabelEl: HTMLDivElement;
   readonly backBtnEl: HTMLButtonElement;
-  readonly cardEls: HTMLDivElement[];
+  readonly cardEls: readonly HTMLDivElement[];
   focusedIndex: number;
   focusOnBack: boolean;
 }
@@ -81,13 +86,47 @@ type MountedPanel =
       readonly buttons: Map<WinModalItemId, HTMLButtonElement>;
     };
 
+function blurStaleActiveElement(focusedEl: HTMLElement | null): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const active = document.activeElement as { blur?: () => void } | null;
+  if (active && active !== focusedEl && typeof active.blur === 'function') {
+    active.blur();
+  }
+}
+
 function syncFocusedButton<K>(
   buttons: Map<K, HTMLButtonElement>,
   focusedKey: K,
 ): void {
+  let focusedEl: HTMLButtonElement | null = null;
   for (const [key, btn] of buttons.entries()) {
-    btn.classList.toggle('is-focused', key === focusedKey);
+    const isFocused = key === focusedKey;
+    btn.classList.toggle('is-focused', isFocused);
+    if (isFocused) {
+      focusedEl = btn;
+    }
   }
+  blurStaleActiveElement(focusedEl);
+}
+
+function findGalleryIndexFromTarget(target: EventTarget | null): number | null {
+  const el = target as {
+    closest?: (selector: string) => { getAttribute?: (name: string) => string | null } | null;
+  } | null;
+  if (!el || typeof el.closest !== 'function') {
+    return null;
+  }
+  const item = el.closest('.gallery-item');
+  const raw = item && typeof item.getAttribute === 'function'
+    ? item.getAttribute('data-figure-id')
+    : null;
+  if (raw === null) {
+    return null;
+  }
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) ? parsed : null;
 }
 
 /**
@@ -98,20 +137,42 @@ function syncFocusedButton<K>(
 export class TvModals {
   public readonly scrimEl: HTMLDivElement;
   private readonly callbacks: TvModalsCallbacks;
+  private readonly isTvPlatform: boolean;
+  private readonly handleScrimClick: (event: MouseEvent) => void;
+  private readonly handleScrimKeyDown: (event: KeyboardEvent) => void;
   private mounted: MountedPanel | null = null;
+  private suppressNextGalleryAutoScroll = false;
 
-  public constructor(callbacks: TvModalsCallbacks) {
+  public constructor(callbacks: TvModalsCallbacks, options: TvModalsOptions = {}) {
     this.callbacks = callbacks;
+    this.isTvPlatform = Boolean(options.isTvPlatform);
 
     const scrim = document.createElement('div');
     scrim.className = 'modal-scrim';
     scrim.setAttribute('role', 'dialog');
     scrim.setAttribute('aria-modal', 'true');
-    scrim.addEventListener('click', (event) => {
+    scrim.setAttribute('aria-hidden', 'true');
+
+    this.handleScrimClick = (event: MouseEvent) => {
       if (event && event.target === scrim) {
         this.callbacks.onBackdropClose?.();
       }
-    });
+    };
+    this.handleScrimKeyDown = (event: KeyboardEvent) => {
+      if (
+        this.mounted !== null &&
+        event &&
+        event.key === 'Tab' &&
+        typeof event.preventDefault === 'function'
+      ) {
+        // Keep focus trapped inside modal while open (D-pad / Arrow keys drive navigation)
+        event.preventDefault();
+      }
+    };
+    scrim.addEventListener('click', this.handleScrimClick);
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', this.handleScrimKeyDown);
+    }
     this.scrimEl = scrim;
   }
 
@@ -121,11 +182,15 @@ export class TvModals {
     if (ui.mode === 'playing') {
       this.mounted = null;
       this.scrimEl.classList.remove('is-visible');
+      this.scrimEl.setAttribute('aria-hidden', 'true');
+      this.scrimEl.removeAttribute('aria-labelledby');
       this.scrimEl.innerHTML = '';
       return;
     }
 
     this.scrimEl.classList.add('is-visible');
+    this.scrimEl.setAttribute('aria-hidden', 'false');
+    this.scrimEl.setAttribute('aria-labelledby', MODAL_TITLE_ID);
 
     // Update the already-mounted panel in place so button transitions animate cleanly
     if (this.mounted && this.mounted.kind === ui.mode) {
@@ -166,6 +231,10 @@ export class TvModals {
   }
 
   public destroy(): void {
+    this.scrimEl.removeEventListener('click', this.handleScrimClick);
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('keydown', this.handleScrimKeyDown);
+    }
     this.mounted = null;
     this.scrimEl.innerHTML = '';
   }
@@ -176,17 +245,22 @@ export class TvModals {
       case 'start':
         syncFocusedButton(mounted.buttons, ui.focusedStartDifficulty);
         break;
-      case 'menu':
+      case 'menu': {
         mounted.subtitleEl.textContent =
           ctx.snapshot.phase === 'won'
             ? `Completed · ${String(ctx.snapshot.foundPairs)} / ${String(ctx.snapshot.totalPairs)} pairs found`
             : `Paused · ${String(ctx.snapshot.foundPairs)} / ${String(ctx.snapshot.totalPairs)} pairs found`;
         mounted.resumeLabelEl.textContent =
           ctx.snapshot.phase === 'won' ? 'Back to Summary' : 'Resume';
-        mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.difficulty).label} ▶`;
+        if (ui.pendingMenuDifficulty !== null) {
+          mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.pendingMenuDifficulty).label} ▶ · OK`;
+        } else {
+          mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.difficulty).label} ▶`;
+        }
         mounted.soundValueEl.textContent = ui.soundEnabled ? 'On' : 'Off';
         syncFocusedButton(mounted.buttons, ui.focusedMenuItem);
         break;
+      }
       case 'gallery':
         this.updateGalleryFocus(
           mounted.refs,
@@ -216,6 +290,7 @@ export class TvModals {
     eyebrow.textContent = '3D MEMORY GAME';
 
     const title = document.createElement('h1');
+    title.id = MODAL_TITLE_ID;
     title.className = 'modal-title modal-title--hero';
     title.textContent = 'Match the Figures 3D';
 
@@ -284,6 +359,7 @@ export class TvModals {
     panel.className = 'modal-panel modal-panel--menu';
 
     const title = document.createElement('h2');
+    title.id = MODAL_TITLE_ID;
     title.className = 'modal-title';
     title.textContent = 'Game Menu';
     panel.appendChild(title);
@@ -368,6 +444,7 @@ export class TvModals {
     titleGroup.className = 'gallery-title-group';
 
     const title = document.createElement('h2');
+    title.id = MODAL_TITLE_ID;
     title.className = 'gallery-title';
     title.textContent = 'Figures Gallery';
 
@@ -398,6 +475,10 @@ export class TvModals {
     listEl.className = 'gallery-list';
 
     const cardEls: HTMLDivElement[] = [];
+    const frag =
+      typeof document.createDocumentFragment === 'function'
+        ? document.createDocumentFragment()
+        : null;
 
     for (const fig of FIGURE_CATALOG) {
       const slot = document.createElement('div');
@@ -418,18 +499,32 @@ export class TvModals {
       card.appendChild(preview);
       card.appendChild(label);
 
-      const figIndex = fig.id;
-      card.addEventListener('mouseenter', () => {
-        this.callbacks.onSelectGalleryIndex(figIndex);
-      });
-      card.addEventListener('click', () => {
-        this.callbacks.onSelectGalleryIndex(figIndex);
-      });
-
       slot.appendChild(card);
-      listEl.appendChild(slot);
+      (frag ?? listEl).appendChild(slot);
       cardEls.push(card);
     }
+
+    if (frag) {
+      listEl.appendChild(frag);
+    }
+
+    // Delegated listeners avoid 150 per-card bindings and suppress jarring hover scroll jumps
+    listEl.addEventListener('mouseover', (event) => {
+      const figIndex = findGalleryIndexFromTarget(event.target);
+      if (figIndex !== null) {
+        this.suppressNextGalleryAutoScroll = true;
+        this.callbacks.onSelectGalleryIndex(figIndex);
+        this.suppressNextGalleryAutoScroll = false;
+      }
+    });
+    listEl.addEventListener('click', (event) => {
+      const figIndex = findGalleryIndexFromTarget(event.target);
+      if (figIndex !== null) {
+        this.suppressNextGalleryAutoScroll = true;
+        this.callbacks.onSelectGalleryIndex(figIndex);
+        this.suppressNextGalleryAutoScroll = false;
+      }
+    });
 
     scrollEl.appendChild(listEl);
     panel.appendChild(header);
@@ -461,6 +556,7 @@ export class TvModals {
 
     refs.focusOnBack = focusOnBack;
     refs.backBtnEl.classList.toggle('is-focused', focusOnBack);
+    blurStaleActiveElement(focusOnBack ? refs.backBtnEl : null);
 
     if (focusOnBack) {
       refs.focusedIndex = -1;
@@ -473,17 +569,20 @@ export class TvModals {
     if (activeCard) {
       activeCard.classList.add('is-focused');
 
-      // Chromium 53+ safe nearest-scroll calculation (avoids scrollIntoView options object)
-      const slotEl = activeCard.parentElement;
-      if (slotEl) {
-        const top = slotEl.offsetTop;
-        const bottom = top + slotEl.offsetHeight;
-        const viewTop = refs.scrollEl.scrollTop;
-        const viewBottom = viewTop + refs.scrollEl.clientHeight;
-        if (top < viewTop + 10) {
-          refs.scrollEl.scrollTop = Math.max(0, top - 10);
-        } else if (bottom > viewBottom - 10) {
-          refs.scrollEl.scrollTop = bottom - refs.scrollEl.clientHeight + 10;
+      // Only auto-scroll on D-pad / keyboard navigation (never jump under stationary hover pointer)
+      if (!this.suppressNextGalleryAutoScroll) {
+        // Chromium 53+ safe nearest-scroll calculation (avoids scrollIntoView options object)
+        const slotEl = activeCard.parentElement;
+        if (slotEl) {
+          const top = slotEl.offsetTop;
+          const bottom = top + slotEl.offsetHeight;
+          const viewTop = refs.scrollEl.scrollTop;
+          const viewBottom = viewTop + refs.scrollEl.clientHeight;
+          if (top < viewTop + 10) {
+            refs.scrollEl.scrollTop = Math.max(0, top - 10);
+          } else if (bottom > viewBottom - 10) {
+            refs.scrollEl.scrollTop = bottom - refs.scrollEl.clientHeight + 10;
+          }
         }
       }
     }
@@ -497,6 +596,7 @@ export class TvModals {
     panel.className = 'modal-panel modal-panel--contacts';
 
     const title = document.createElement('h2');
+    title.id = MODAL_TITLE_ID;
     title.className = 'modal-title';
     title.textContent = 'Contacts';
     panel.appendChild(title);
@@ -513,13 +613,18 @@ export class TvModals {
     label.className = 'contacts-label';
     label.textContent = 'Support Email';
 
-    const emailLink = document.createElement('a');
-    emailLink.className = 'contacts-email';
-    emailLink.setAttribute('href', `mailto:${SUPPORT_EMAIL}`);
-    emailLink.textContent = SUPPORT_EMAIL;
+    // Smart TV WebViews lack mail clients and can error on mailto: navigation; render plain text on TVs
+    const emailEl = this.isTvPlatform
+      ? document.createElement('span')
+      : document.createElement('a');
+    emailEl.className = 'contacts-email';
+    if (!this.isTvPlatform) {
+      emailEl.setAttribute('href', `mailto:${SUPPORT_EMAIL}`);
+    }
+    emailEl.textContent = SUPPORT_EMAIL;
 
     card.appendChild(label);
-    card.appendChild(emailLink);
+    card.appendChild(emailEl);
     panel.appendChild(card);
 
     const row = document.createElement('div');
@@ -545,6 +650,7 @@ export class TvModals {
     panel.className = 'modal-panel';
 
     const title = document.createElement('h2');
+    title.id = MODAL_TITLE_ID;
     title.className = 'modal-title';
     title.textContent = 'Exit Game?';
     panel.appendChild(title);
@@ -602,6 +708,7 @@ export class TvModals {
     }
 
     const title = document.createElement('h2');
+    title.id = MODAL_TITLE_ID;
     title.className = 'modal-title modal-title--hero';
     title.textContent = 'Cube Cleared!';
     panel.appendChild(title);

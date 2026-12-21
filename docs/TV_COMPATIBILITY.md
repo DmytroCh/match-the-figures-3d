@@ -1,7 +1,7 @@
 # Smart TV & Legacy Chromium Compatibility Specification
 
-**Status:** Approved baseline (Task 1.2)  
-**Target Baseline:** Chromium **53+** (with ES5 legacy fallback bundle)
+**Status:** Implemented baseline  
+**Target Baseline:** Chromium **53+** (with ES2015 legacy fallback bundle)
 
 ---
 
@@ -22,7 +22,7 @@
 
 - **Build Pipeline:** Vite + `@vitejs/plugin-legacy` generating:
   - Modern ES module chunks for newer TVs/browsers.
-  - Legacy ES5 chunks (`targets: ['chrome >= 53']`) with `core-js` polyfills automatically loaded only when needed.
+  - Legacy ES2015 chunks (`targets: ['chrome >= 53']`) with `core-js` polyfills automatically loaded only when needed.
 - **Runtime API Constraints:**
   - Always guard optional browser APIs (`window.AudioContext || window.webkitAudioContext`, `window.performance.now`, `requestAnimationFrame`).
   - Wrap `localStorage` in defensive `try/catch` with an in-memory fallback (restricted TV WebViews can throw `SecurityError` or `QuotaExceededError`).
@@ -76,9 +76,9 @@ Always inspect both `event.key` and legacy `event.keyCode` / `event.which` becau
 | `MOVE_UP` | `'ArrowUp'`, `'Up'` | `38` | Move selector up / rotate cube |
 | `MOVE_RIGHT` | `'ArrowRight'`, `'Right'` | `39` | Move selector right / rotate cube |
 | `MOVE_DOWN` | `'ArrowDown'`, `'Down'` | `40` | Move selector down / rotate cube |
-| `CONFIRM` | `'Enter'`, `' '`, `'Spacebar'` | `13`, `32` | Flip focused card / activate menu item (`Space` helpful for dev) |
-| `BACK` | `'Escape'`, `'Backspace'`, `'BrowserBack'`, `'GoBack'`, `'XF86Back'` | `27`, `8`, `461`, `10009` | Open/close Game Menu (`461` = Vewd/webOS, `10009` = Tizen Return) |
-| `EXIT` | `'Exit'` | `10182` | Dedicated Samsung Tizen Exit key — invokes platform exit directly |
+| `CONFIRM` | `'Enter'`, `' '`, `'Spacebar'`, `'Select'`, `'Accept'`, `'OK'` | `13`, `23`, `32` | Flip focused card / activate menu item (`23` = Android TV / Fire TV `DPAD_CENTER`) |
+| `BACK` | `'Escape'`, `'Backspace'`, `'BrowserBack'`, `'GoBack'`, `'XF86Back'`, `'Back'`, `'Return'` | `4`, `8`, `27`, `166`, `461`, `10009` | Open/close Game Menu (`4` = Android TV, `461` = Vewd/webOS, `10009` = Tizen Return) |
+| `EXIT` | `'Exit'` | `10182` | Dedicated Samsung Tizen Exit key (registered via `tizen.tvinputdevice.registerKey('Exit')` with `tv.inputdevice` privilege) — invokes platform exit directly |
 
 - Call `event.preventDefault()` on handled navigation/Back keys so TV browsers do not scroll the page or navigate away unexpectedly.
 - **Repeat Throttling:** Debounce/throttle rapid key-repeat events during cube 90° rotation transitions so holding down an arrow key stays smooth and predictable rather than queuing excessive spins.
@@ -89,7 +89,7 @@ Always inspect both `event.key` and legacy `event.keyCode` / `event.which` becau
 
 When the user confirms **Exit** in the In-Game Menu:
 1. If Samsung Tizen API exists (`window.tizen?.application?.getCurrentApplication`), call `.exit()`.
-2. Else if LG webOS `window.close()` / `webOSSystem` exit hook exists, invoke cleanly.
+2. Else on LG webOS (`window.webOSSystem` detected), call `window.close()` (official webOS custom-dialog exit) with `webOSSystem.platformBack()` fallback.
 3. Fallback to `window.close()` (standard for Vewd / Opera TV) — if the browser blocks closing a desktop tab, show a clean non-error status notice ("You can safely close this tab").
 
 ---

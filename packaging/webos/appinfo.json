@@ -1,6 +1,6 @@
 {
   "id": "com.dmytroch.matchthefigures3d",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "vendor": "DmytroCh",
   "type": "web",
   "main": "index.html",
@@ -9,6 +9,7 @@
   "icon": "icon-80.png",
   "largeIcon": "icon-130.png",
   "bgImage": "banner-1280x720.png",
+  "splashBackground": "banner-1280x720.png",
   "bgColor": "#121418",
   "iconColor": "#121418",
   "resolution": "1920x1080",

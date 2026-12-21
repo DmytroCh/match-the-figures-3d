@@ -17,6 +17,10 @@ function isDifficultyId(value: unknown): value is DifficultyId {
   return typeof value === 'string' && DIFFICULTY_ORDER.includes(value as DifficultyId);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function resolveDefaultBackend(): StorageBackend | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -35,69 +39,101 @@ function resolveDefaultBackend(): StorageBackend | null {
 export class SafeStorage {
   private readonly backend: StorageBackend | null;
   private readonly memoryFallback = new Map<string, string>();
+  private readonly failedWriteKeys = new Set<string>();
+  private cachedSettings: PersistedSettings | null = null;
+  private readonly cachedRecords = new Map<DifficultyId, BestRecord | null>();
 
   public constructor(backend?: StorageBackend | null) {
     this.backend = backend === undefined ? resolveDefaultBackend() : backend;
   }
 
   public loadSettings(): PersistedSettings {
+    if (this.cachedSettings !== null) {
+      return { ...this.cachedSettings };
+    }
+
     const raw = this.readRaw(SETTINGS_KEY);
     if (!raw) {
-      return { difficulty: DEFAULT_DIFFICULTY, soundEnabled: true };
+      const defaults: PersistedSettings = {
+        difficulty: DEFAULT_DIFFICULTY,
+        soundEnabled: true,
+      };
+      this.cachedSettings = defaults;
+      return { ...defaults };
     }
 
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        const record = parsed as Record<string, unknown>;
-        return {
-          difficulty: isDifficultyId(record['difficulty'])
-            ? record['difficulty']
+      if (isPlainObject(parsed)) {
+        const settings: PersistedSettings = {
+          difficulty: isDifficultyId(parsed['difficulty'])
+            ? parsed['difficulty']
             : DEFAULT_DIFFICULTY,
           soundEnabled:
-            typeof record['soundEnabled'] === 'boolean'
-              ? record['soundEnabled']
-              : true,
+            typeof parsed['soundEnabled'] === 'boolean' ? parsed['soundEnabled'] : true,
         };
+        this.cachedSettings = settings;
+        return { ...settings };
       }
     } catch {
       // Corrupted JSON degrades safely to defaults
     }
 
-    return { difficulty: DEFAULT_DIFFICULTY, soundEnabled: true };
+    const defaults: PersistedSettings = {
+      difficulty: DEFAULT_DIFFICULTY,
+      soundEnabled: true,
+    };
+    this.cachedSettings = defaults;
+    return { ...defaults };
   }
 
   public saveSettings(settings: PersistedSettings): void {
-    this.writeRaw(SETTINGS_KEY, JSON.stringify(settings));
+    const normalized: PersistedSettings = {
+      difficulty: isDifficultyId(settings.difficulty)
+        ? settings.difficulty
+        : DEFAULT_DIFFICULTY,
+      soundEnabled: Boolean(settings.soundEnabled),
+    };
+    this.cachedSettings = normalized;
+    this.writeRaw(SETTINGS_KEY, JSON.stringify(normalized));
   }
 
   public loadBestRecord(difficulty: DifficultyId): BestRecord | null {
+    if (this.cachedRecords.has(difficulty)) {
+      const cached = this.cachedRecords.get(difficulty) ?? null;
+      return cached ? { ...cached } : null;
+    }
+
     const raw = this.readRaw(`${RECORD_KEY_PREFIX}${difficulty}`);
     if (!raw) {
+      this.cachedRecords.set(difficulty, null);
       return null;
     }
 
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        const record = parsed as Record<string, unknown>;
-        const bestTimeMs = record['bestTimeMs'];
-        const fewestMoves = record['fewestMoves'];
+      if (isPlainObject(parsed)) {
+        const bestTimeMs = parsed['bestTimeMs'];
+        const fewestMoves = parsed['fewestMoves'];
         if (
           typeof bestTimeMs === 'number' &&
           Number.isFinite(bestTimeMs) &&
           bestTimeMs >= 0 &&
           typeof fewestMoves === 'number' &&
-          Number.isFinite(fewestMoves) &&
+          Number.isInteger(fewestMoves) &&
           fewestMoves > 0
         ) {
-          return { bestTimeMs, fewestMoves };
+          const valid: BestRecord = { bestTimeMs, fewestMoves };
+          this.cachedRecords.set(difficulty, valid);
+          return { ...valid };
         }
       }
     } catch {
+      this.cachedRecords.set(difficulty, null);
       return null;
     }
 
+    this.cachedRecords.set(difficulty, null);
     return null;
   }
 
@@ -111,13 +147,26 @@ export class SafeStorage {
     moves: number,
   ): { readonly record: BestRecord; readonly isNewBest: boolean } {
     const existing = this.loadBestRecord(difficulty);
-    const safeElapsed = Math.max(0, Math.round(elapsedMs));
+    if (
+      !Number.isFinite(elapsedMs) ||
+      !Number.isFinite(moves) ||
+      elapsedMs < 0 ||
+      moves < 1
+    ) {
+      return {
+        record: existing ? { ...existing } : { bestTimeMs: 0, fewestMoves: 1 },
+        isNewBest: false,
+      };
+    }
+
+    const safeElapsed = Math.round(elapsedMs);
     const safeMoves = Math.max(1, Math.round(moves));
 
     if (!existing) {
       const next: BestRecord = { bestTimeMs: safeElapsed, fewestMoves: safeMoves };
+      this.cachedRecords.set(difficulty, next);
       this.writeRaw(`${RECORD_KEY_PREFIX}${difficulty}`, JSON.stringify(next));
-      return { record: next, isNewBest: true };
+      return { record: { ...next }, isNewBest: true };
     }
 
     const improvedTime = safeElapsed < existing.bestTimeMs;
@@ -129,14 +178,18 @@ export class SafeStorage {
     };
 
     if (improvedTime || improvedMoves) {
+      this.cachedRecords.set(difficulty, next);
       this.writeRaw(`${RECORD_KEY_PREFIX}${difficulty}`, JSON.stringify(next));
-      return { record: next, isNewBest: true };
+      return { record: { ...next }, isNewBest: true };
     }
 
-    return { record: existing, isNewBest: false };
+    return { record: { ...existing }, isNewBest: false };
   }
 
   private readRaw(key: string): string | null {
+    if (this.failedWriteKeys.has(key)) {
+      return this.memoryFallback.get(key) ?? null;
+    }
     if (this.backend) {
       try {
         return this.backend.getItem(key);
@@ -152,8 +205,10 @@ export class SafeStorage {
     if (this.backend) {
       try {
         this.backend.setItem(key, value);
+        this.failedWriteKeys.delete(key);
       } catch {
-        // Silently degrade to in-memory fallback
+        // Mark key so subsequent reads serve in-memory fallback even when getItem succeeds
+        this.failedWriteKeys.add(key);
       }
     }
   }

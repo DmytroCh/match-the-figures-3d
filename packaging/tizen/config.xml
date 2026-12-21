@@ -2,7 +2,7 @@
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
         id="https://dmytroch.github.io/match-the-figures-3d"
-        version="1.0.0"
+        version="0.1.0"
         viewmodes="maximized">
   <tizen:application id="MTF3DCube0.MatchTheFigures3D"
                      package="MTF3DCube0"
@@ -12,6 +12,7 @@
   <icon src="icon-512.png"/>
   <name>Match the Figures 3D</name>
   <description>A 6-walled 3D geometric memory cube game designed for Smart TV remote navigation.</description>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="true"/>
   <tizen:profile name="tv-samsung"/>
   <tizen:setting screen-orientation="landscape"

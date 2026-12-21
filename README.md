@@ -6,7 +6,7 @@ A 6-walled **3D memory cube game** built primarily for Smart TV platforms (Vewd 
 - **Play on itch.io:** https://dmytroch.itch.io/match-the-figures-3d
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
 - **Repository:** https://github.com/DmytroCh/match-the-figures-3d
-- **Auto-Deploy Workflow:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) — every push to `main` automatically runs `npm run verify` (`typecheck`, `lint`, `test`, `build`, legacy Chromium 53+ QA) and publishes `dist/` to GitHub Pages.
+- **CI & Auto-Deploy Workflows:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm run verify` and itch.io ZIP packaging on every Pull Request; [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) verifies and publishes `dist/` to GitHub Pages on every push to `main`.
 
 ---
 
@@ -47,6 +47,7 @@ The app is a 100% offline-capable client-side SPA (no backend server or external
 - `store-assets/tv-banner-1280x720.png` — 1280×720 (16:9) TV store banner / splash art
 - `store-assets/tv-banner-1600x400.png` — 1600×400 (4:1) wide store header banner
 - `store-assets/tv-tile-512x288.png` — 512×288 (16:9) Smart TV app-row tile
+- Additional JPEG store exports (`*.jpg`, including `1800×450`, `480×270`, and `128×128`) alongside PNG sources in `store-assets/`
 
 *(Note: All 75 in-game figures and the ambient wireframe background are generated procedurally in TypeScript as inline SVGs — not separate static `.svg` files — for zero extra HTTP requests and tiny offline bundle size.)*
 
@@ -79,65 +80,74 @@ An always-visible, **context-aware bottom legend** updates automatically to show
 match-the-figures-3d/
 ├── .github/
 │   └── workflows/
-│       └── deploy-pages.yml            # CI verification (npm run verify) & automatic GitHub Pages deploy on push to main
-├── index.html                          # Offline HTML5 entry shell (relative ./favicon.svg)
-├── package.json                        # Scripts & devDependencies (0 runtime deps)
-├── tsconfig.json                       # Strict TypeScript config (strict, noUncheckedIndexedAccess, ES2020)
-├── vite.config.ts                      # Vite config (base: './', @vitejs/plugin-legacy targeting Chrome >= 53)
-├── eslint.config.mjs                   # ESLint 9 + type-checked typescript-eslint config
+│       ├── ci.yml                        # PR verification (npm run verify + itch.io ZIP check)
+│       └── deploy-pages.yml              # CI verification & automatic GitHub Pages deploy on push to main
+├── index.html                            # Offline HTML5 entry shell (relative ./favicon.svg)
+├── package.json                          # Scripts, Node >=20 engine & devDependencies (0 runtime deps)
+├── tsconfig.json                         # Strict TypeScript config (strict, noUncheckedIndexedAccess, ES2020)
+├── vite.config.ts                        # Vite config (base: './', @vitejs/plugin-legacy Chrome >= 53, file:// crossorigin strip)
+├── vitest.config.ts                      # Dedicated Vitest config (excludes dist/ and release/)
+├── eslint.config.mjs                     # ESLint 9 + type-checked typescript-eslint config
 │
 ├── src/
-│   ├── main.ts                         # Composition root wiring engine, renderer, input, UI, audio, storage
+│   ├── main.ts                           # Composition root wiring engine, renderer, input, UI, audio, storage
 │   ├── core/
-│   │   ├── types.ts                    # Shared immutable domain types (GameSnapshot, GameEvent, Mat3, Quaternion)
-│   │   ├── presets.ts                  # 4 fixed difficulty presets (Easy 2x2, Medium 3x3, Hard 4x4, Very Hard 5x5)
-│   │   ├── presets.test.ts             # Unit tests for preset math
-│   │   ├── shuffle.ts                  # Unbiased Fisher–Yates shuffle (injectable RNG)
-│   │   ├── cubeMath.ts                 # Exact 24-orientation 3D basis rotation, screen↔local mapping, SLERP, matrix3d
-│   │   ├── cubeMath.test.ts            # Unit tests covering all 24 orientations, bijections & CSS matrix3d
-│   │   ├── gameEngine.ts               # Deterministic memory-cube state machine & pause-aware timer
-│   │   ├── gameEngine.test.ts          # Unit tests for gameplay, cross-wall matches, 0.5s mismatch lock & win
-│   │   └── restartStability.test.ts    # 25-cycle restart/difficulty swap timer & listener leak test
+│   │   ├── types.ts                      # Shared immutable domain types (GameSnapshot, GameEvent, Mat3, Quaternion)
+│   │   ├── presets.ts                    # 4 fixed difficulty presets (Easy 2x2, Medium 3x3, Hard 4x4, Very Hard 5x5)
+│   │   ├── presets.test.ts               # Unit tests for preset math & validation
+│   │   ├── shuffle.ts                    # Unbiased Fisher–Yates shuffle (injectable RNG + bounds validation)
+│   │   ├── shuffle.test.ts               # Unit tests for shuffle permutation, undefined safety & RNG bounds
+│   │   ├── cubeMath.ts                   # Exact 24-orientation 3D basis rotation, screen↔local mapping, SLERP, matrix3d
+│   │   ├── cubeMath.test.ts              # Unit tests covering all 24 orientations, Shepperd branches & SLERP
+│   │   ├── gameEngine.ts                 # Deterministic memory-cube state machine & pause-aware monotonic timer
+│   │   ├── gameEngine.test.ts            # Unit tests for gameplay, mid-mismatch pause, re-entrancy & immutability
+│   │   └── restartStability.test.ts      # 25-cycle seeded restart/difficulty swap timer & listener leak test
 │   ├── input/
-│   │   ├── remoteController.ts         # Cross-platform TV keycode normalization & directional repeat throttling
-│   │   ├── focusManager.ts             # Focus router across Start, Playing, Menu, Confirm Exit & Win modes
-│   │   └── remoteAndFocus.test.ts      # Unit tests for TV keycodes & modal navigation stack
+│   │   ├── remoteController.ts           # Cross-platform TV keycode normalization & directional repeat throttling
+│   │   ├── focusManager.ts               # Focus router across Start, Playing, Menu, Gallery, Contacts, Exit & Win modes
+│   │   └── remoteAndFocus.test.ts        # Unit tests for TV keycodes, responsive gallery & modal navigation stack
 │   ├── assets/
-│   │   ├── figureCatalog.ts            # Fixed catalog of 75 original procedural geometric wireframe SVGs (ID 0..74)
-│   │   └── figureCatalog.test.ts       # Uniqueness, SVG validity & zero-external-URL verification
+│   │   ├── figureCatalog.ts              # Fixed catalog of 75 original procedural geometric wireframe SVGs (ID 0..74)
+│   │   └── figureCatalog.test.ts         # Uniqueness, strict SVG 1.1 validity & zero-external-URL verification
 │   ├── renderer/
-│   │   ├── gameRenderer.ts             # Pluggable GameRenderer contract (css3d | canvas | webgl)
-│   │   ├── css3dRenderer.ts            # v1 CSS 3D cube renderer (SLERP, swipe/drag, 4 rotate arrows, TV/mobile sizing)
-│   │   └── css3dRenderer.test.ts       # Unit tests for swipe classification & responsive cube sizing
+│   │   ├── gameRenderer.ts               # Pluggable GameRenderer contract (css3d | canvas | webgl)
+│   │   ├── stageLayout.ts                # Renderer-agnostic cube, support QR & gallery column layout math
+│   │   ├── css3dRenderer.ts              # v1 CSS 3D cube renderer (SLERP, swipe/drag, 4 rotate arrows, lazy SVGs)
+│   │   └── css3dRenderer.test.ts         # Unit tests for Css3DRenderer lifecycle, gestures, SLERP & stage layout
+│   ├── test-utils/
+│   │   └── fakeDom.ts                    # Shared fake browser DOM/event-propagation harness for Vitest suites
 │   ├── ui/
-│   │   ├── hud.ts                      # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX, Menu) + Bottom Legend
-│   │   ├── modals.ts                   # Start Screen, Game Menu, TV Figures Gallery, Contacts, Confirm Exit & Victory modals
-│   │   ├── backgroundBackdrop.ts       # Original subtle geometric wireframe ambient stage SVG
-│   │   ├── formatTime.ts               # MM:SS / HH:MM:SS formatter
-│   │   ├── formatTime.test.ts          # Unit tests for time formatting
-│   │   └── appIntegration.test.ts      # Integration tests for full UI/modal/navigation flows
+│   │   ├── hud.ts                        # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX, Menu) + Bottom Legend
+│   │   ├── modals.ts                     # Start Screen, Game Menu, TV Figures Gallery, Contacts, Confirm Exit & Victory modals
+│   │   ├── backgroundBackdrop.ts         # Original subtle geometric wireframe ambient stage SVG
+│   │   ├── formatTime.ts                 # MM:SS / HH:MM:SS formatter with non-finite guards
+│   │   ├── formatTime.test.ts            # Unit tests for time formatting
+│   │   └── appIntegration.test.ts        # Integration tests for full UI/modal/navigation/lifecycle flows
 │   ├── audio/
-│   │   ├── soundEngine.ts              # 100% original procedural Web Audio API SFX synthesizer + streak chimes
-│   │   └── soundEngine.test.ts         # Unit tests for audio synthesis, mute & silent fallback
+│   │   ├── soundEngine.ts                # 100% original procedural Web Audio API SFX synthesizer + streak chimes
+│   │   └── soundEngine.test.ts           # Unit tests for audio synthesis, autoplay safety, mute & silent fallback
 │   ├── platform/
-│   │   ├── storage.ts                  # Defensive localStorage wrapper with in-memory fallback & schema validation
-│   │   ├── tvExit.ts                   # Platform exit adapter (Tizen → webOS → window.close → graceful fallback)
-│   │   └── storageAndExit.test.ts      # Unit tests for storage resilience & platform exit priority
+│   │   ├── storage.ts                    # Defensive cached localStorage wrapper with write-failure in-memory fallback
+│   │   ├── tvExit.ts                     # Platform exit & Tizen key registration adapter (Tizen → webOS → window.close)
+│   │   └── storageAndExit.test.ts        # Unit tests for storage resilience & platform exit priority
 │   └── styles/
-│       ├── tokens.css                  # Refined TV dark/wireframe palette, 10-foot typography & 5% overscan safe-zone
-│       ├── base.css                    # Reset, TV-safe container & ambient stage backdrop
-│       ├── cube.css                    # CSS 3D cube, resting tilt, card flip, focus glow, matched & mismatch states
-│       └── ui.css                      # HUD, bottom legend, modals, 720p/1080p scaling & figure gallery styles
+│       ├── tokens.css                    # Refined TV dark/wireframe palette, 10-foot typography & 5% overscan safe-zone
+│       ├── base.css                      # Reset, TV-safe container & ambient stage backdrop
+│       ├── cube.css                      # CSS 3D cube, per-card flip perspective, focus glow, GPU-safe match pulse
+│       └── ui.css                        # HUD, bottom legend, modals, 720p/1080p/mobile scaling & figure gallery styles
 │
 ├── public/
-│   └── favicon.svg                     # Copied to dist/favicon.svg
+│   ├── favicon.svg                       # Copied to dist/favicon.svg
+│   ├── buymeacoffee-badge.png            # Buy Me a Coffee button badge artwork
+│   └── buymeacoffee-qr.jpg               # Optimized 384×384 Buy Me a Coffee QR artwork
 │
 ├── scripts/
-│   ├── pack-itch.mjs                   # Cross-platform itch.io HTML5 zip packager (writes release/match-the-figures-3d-itch.zip)
-│   ├── pack-itch.test.mjs              # Unit tests for itch.io zip structure & overwrite behavior
-│   └── qa-legacy-bundle.mjs            # Offline HTML, Chrome 53 CSS & Terser ES2015 AST bundle QA validator
+│   ├── pack-itch.mjs                     # Cross-platform deterministic itch.io HTML5 zip packager
+│   ├── pack-itch.test.mjs                # Unit tests for ZIP Central Directory, EOCD, CRC-32 & Zip-Slip safety
+│   ├── qa-legacy-bundle.mjs              # Offline HTML, Chrome 53 CSS, Acorn ES2015 AST & full-budget QA validator
+│   └── qa-legacy-bundle.test.mjs         # Unit tests for legacy bundle QA validators
 │
-├── store-assets/                       # Original PNG store artwork (icon, 720p banner, launcher tile)
+├── store-assets/                         # Original PNG & JPEG store artwork (icons, banners, screenshots, tiles)
 ├── packaging/
 │   ├── tizen/config.xml                # Samsung Tizen TV (.wgt) manifest template
 │   └── webos/appinfo.json              # LG webOS TV (.ipk) manifest template
@@ -155,7 +165,7 @@ match-the-figures-3d/
 ## 5. Development & Verification Commands
 
 ### Prerequisites
-- **Node.js** (LTS recommended; verified on Node `v26.15.0` / `npm 11.21.3`)
+- **Node.js `>= 20`** (LTS recommended; CI runs Node `22`)
 
 ### Commands
 
@@ -163,13 +173,13 @@ match-the-figures-3d/
 | --- | --- |
 | `npm install` | Install development tooling (`devDependencies` only; 0 runtime deps). |
 | `npm run dev` | Start Vite dev server (default `http://localhost:5173/`). Add `?gallery=1` to inspect all 75 figures. |
-| `npm run build` | Typecheck and build offline `dist/` with both modern and Chromium 53+ legacy ES5 chunks. |
+| `npm run build` | Typecheck and build offline `dist/` with both modern and Chromium 53+ legacy ES2015 chunks. |
 | `npm run preview` | Preview the built `dist/` production bundle locally. |
 | `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`). |
 | `npm run lint` | Run ESLint across `src/`, `scripts/`, and config files. |
-| `npm run test` | Run all Vitest unit & restart-stability tests (`vitest run`). |
+| `npm run test` | Run all Vitest unit, renderer, packaging & integration tests (`vitest run`). |
 | `npm run test:watch` | Run Vitest in watch mode during development. |
-| `npm run check-legacy` | Validate `dist/` for offline HTML, relative paths, Chrome 53 CSS rules, Chrome 53 ES2015 AST parse & size budget. |
+| `npm run check-legacy` | Validate `dist/` for offline HTML, relative paths, Chrome 53 CSS rules, strict Acorn ES2015 AST parse & full cold-start size budget. |
 | `npm run pack:itch` | Run `npm run verify` and update `release/match-the-figures-3d-itch.zip` for itch.io HTML5 upload. |
 | `npm run verify` | Run the full release pipeline: `typecheck` → `lint` → `test` → `build` → `check-legacy`. |
 
@@ -177,7 +187,7 @@ match-the-figures-3d/
 
 ## 6. Architecture, Compatibility & Persistence Notes
 
-- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`) and remote focus (`src/input/`) have zero DOM/renderer coupling. `Css3DRenderer` is the v1 default (~50 kB gzipped modern / ~57 kB gzipped legacy total including polyfills), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
+- **Swappable Renderer (`GameRenderer`):** Core rules (`src/core/`), remote focus (`src/input/`), and stage layout (`src/renderer/stageLayout.ts`) have zero CSS 3D coupling. `Css3DRenderer` is the v1 default (`~53 kB` modern / `~62 kB` legacy code gzipped; `~129–139 kB` including static media), while `GameRenderer` keeps the door open for a future `Canvas2DRenderer` or `WebGLRenderer`.
 - **Legacy Chromium 53+ Safeguards:** Uses `@vitejs/plugin-legacy` (`targets: ['chrome >= 53']`, `modernPolyfills: true`), relative `base: './'`, and avoids CSS Grid, Flexbox `gap`, `aspect-ratio`, `inset`, and `backdrop-filter`.
 - **Local Storage Keys (`src/platform/storage.ts`):**
   - `mtf3d_settings_v1` — `{ difficulty, soundEnabled }`

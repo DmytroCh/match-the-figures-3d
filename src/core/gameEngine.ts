@@ -37,6 +37,7 @@ export interface GameEngineOptions {
   readonly scheduler?: TimerScheduler;
   readonly mismatchPreviewMs?: number;
   readonly mismatchCloseDurationMs?: number;
+  readonly onListenerError?: (error: unknown, event: GameEvent) => void;
 }
 
 export type GameEventListener = (event: GameEvent) => void;
@@ -68,12 +69,31 @@ function monotonicNow(): number {
     : Date.now();
 }
 
+function clampDurationMs(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0, value);
+}
+
+function freezeCardState(card: MutableCard): CardState {
+  return Object.freeze({
+    id: card.id,
+    face: card.face,
+    localRow: card.localRow,
+    localCol: card.localCol,
+    figureId: card.figureId,
+    visibility: card.visibility,
+  });
+}
+
 export class GameEngine {
   private readonly rng: Rng;
   private readonly now: () => number;
   private readonly scheduler: TimerScheduler;
   private readonly mismatchPreviewMs: number;
   private readonly mismatchCloseDurationMs: number;
+  private readonly onListenerError: ((error: unknown, event: GameEvent) => void) | undefined;
   private readonly listeners = new Set<GameEventListener>();
 
   private difficulty: DifficultyId;
@@ -81,12 +101,15 @@ export class GameEngine {
   private totalPairs = 12;
   private phase: GamePhase = 'ready';
   private phaseBeforePause: 'ready' | 'playing' = 'ready';
+  private destroyed = false;
 
   private orientation: Mat3 = IDENTITY_MAT3;
   private focusScreenRow = 0;
   private focusScreenCol = 0;
 
   private cards: MutableCard[] = [];
+  private cardSnapshots: CardState[] = [];
+  private cardIndexById = new Map<string, number>();
   private cardsById = new Map<string, MutableCard>();
   private openCardIds: string[] = [];
 
@@ -94,6 +117,7 @@ export class GameEngine {
   private moves = 0;
   private accumulatedElapsedMs = 0;
   private timerStartMs: number | null = null;
+  private lastMonotonicNowMs: number | null = null;
 
   private sessionId = 0;
   private pendingMismatchHandle: unknown = null;
@@ -104,9 +128,15 @@ export class GameEngine {
     this.rng = options.rng ?? Math.random;
     this.now = options.now ?? monotonicNow;
     this.scheduler = options.scheduler ?? defaultScheduler;
-    this.mismatchPreviewMs = options.mismatchPreviewMs ?? DEFAULT_MISMATCH_PREVIEW_MS;
-    this.mismatchCloseDurationMs =
-      options.mismatchCloseDurationMs ?? DEFAULT_MISMATCH_CLOSE_DURATION_MS;
+    this.mismatchPreviewMs = clampDurationMs(
+      options.mismatchPreviewMs,
+      DEFAULT_MISMATCH_PREVIEW_MS,
+    );
+    this.mismatchCloseDurationMs = clampDurationMs(
+      options.mismatchCloseDurationMs,
+      DEFAULT_MISMATCH_CLOSE_DURATION_MS,
+    );
+    this.onListenerError = options.onListenerError;
 
     this.initializeBoard(this.difficulty, false);
   }
@@ -136,6 +166,9 @@ export class GameEngine {
   }
 
   public subscribe(listener: GameEventListener): () => void {
+    if (this.destroyed) {
+      return () => undefined;
+    }
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -153,7 +186,7 @@ export class GameEngine {
     );
     const focusedCardId = makeCardId(activeFace, localCoord.row, localCoord.col);
 
-    return {
+    return Object.freeze({
       difficulty: this.difficulty,
       gridSize: this.gridSize,
       phase: this.phase,
@@ -161,22 +194,13 @@ export class GameEngine {
       focusScreenRow: this.focusScreenRow,
       focusScreenCol: this.focusScreenCol,
       focusedCardId,
-      orientationMatrix: this.orientation,
-      cards: this.cards.map(
-        (card): CardState => ({
-          id: card.id,
-          face: card.face,
-          localRow: card.localRow,
-          localCol: card.localCol,
-          figureId: card.figureId,
-          visibility: card.visibility,
-        }),
-      ),
+      orientationMatrix: Object.freeze<Mat3>([...this.orientation]),
+      cards: Object.freeze(this.cardSnapshots.slice()),
       foundPairs: this.foundPairs,
       totalPairs: this.totalPairs,
       moves: this.moves,
       elapsedMs: this.computeElapsedMs(),
-    };
+    });
   }
 
   public moveFocus(direction: Direction): boolean {
@@ -285,6 +309,25 @@ export class GameEngine {
     return true;
   }
 
+  public openCardById(cardId: string): boolean {
+    if (!this.isPlayablePhase()) {
+      return false;
+    }
+
+    const card = this.cardsById.get(cardId);
+    if (!card || card.visibility !== 'closed') {
+      return false;
+    }
+
+    const activeFace = getActiveFace(this.orientation);
+    if (card.face !== activeFace) {
+      return false;
+    }
+
+    this.focusCardById(cardId);
+    return this.openFocusedCard();
+  }
+
   public openFocusedCard(): boolean {
     if (!this.isPlayablePhase()) {
       return false;
@@ -307,14 +350,16 @@ export class GameEngine {
 
     if (this.phase === 'ready') {
       this.phase = 'playing';
-      this.timerStartMs = this.now();
+      const now = this.now();
+      this.timerStartMs = now;
+      this.lastMonotonicNowMs = now;
     }
 
-    card.visibility = 'open';
+    this.setCardVisibility(card, 'open');
     this.openCardIds.push(card.id);
     this.emit({ type: 'card_opened', cardId: card.id, snapshot: this.getSnapshot() });
 
-    if (this.openCardIds.length === 2) {
+    if (this.isPlayablePhase() && this.openCardIds.length >= 2) {
       this.resolveOpenedPair();
     }
 
@@ -322,55 +367,89 @@ export class GameEngine {
   }
 
   public pause(): void {
-    if (this.phase === 'paused' || this.phase === 'won') {
+    if (this.destroyed || this.phase === 'paused' || this.phase === 'won') {
       return;
     }
 
-    // If pausing mid-mismatch, resolve closing immediately so no timer dangles
-    if (this.phase === 'resolving_mismatch') {
-      this.flushPendingMismatch(true);
-    }
+    const hadPendingMismatch = this.phase === 'resolving_mismatch';
+    const closedPairIds = hadPendingMismatch ? this.closePendingMismatchState() : null;
 
     this.freezeTimer();
     this.phaseBeforePause = this.phase === 'ready' ? 'ready' : 'playing';
     this.phase = 'paused';
+
+    if (closedPairIds) {
+      this.emit({
+        type: 'cards_closed',
+        cardIds: Object.freeze<readonly [string, string]>([
+          closedPairIds[0],
+          closedPairIds[1],
+        ]),
+        snapshot: this.getSnapshot(),
+      });
+    }
     this.emit({ type: 'paused', snapshot: this.getSnapshot() });
   }
 
   public resume(): void {
-    if (this.phase !== 'paused') {
+    if (this.destroyed || this.phase !== 'paused') {
       return;
     }
 
     this.phase = this.phaseBeforePause;
     if (this.phase === 'playing') {
-      this.timerStartMs = this.now();
+      const now = this.now();
+      this.timerStartMs = now;
+      this.lastMonotonicNowMs = now;
     }
     this.emit({ type: 'resumed', snapshot: this.getSnapshot() });
   }
 
   public restart(): void {
+    if (this.destroyed) {
+      return;
+    }
     this.initializeBoard(this.difficulty, true);
   }
 
   public setDifficulty(difficulty: DifficultyId): void {
+    if (this.destroyed) {
+      return;
+    }
     this.initializeBoard(difficulty, true);
   }
 
   public destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    this.sessionId += 1;
     this.cancelPendingMismatchTimer();
+    this.openCardIds = [];
+    this.freezeTimer();
     this.listeners.clear();
   }
 
   private isPlayablePhase(): boolean {
-    return this.phase === 'ready' || this.phase === 'playing';
+    return !this.destroyed && (this.phase === 'ready' || this.phase === 'playing');
+  }
+
+  private setCardVisibility(card: MutableCard, visibility: CardVisibility): void {
+    card.visibility = visibility;
+    const index = this.cardIndexById.get(card.id);
+    if (index !== undefined) {
+      this.cardSnapshots[index] = freezeCardState(card);
+    }
   }
 
   private initializeBoard(difficulty: DifficultyId, shouldEmit: boolean): void {
+    // Validate preset before mutating session state or cancelling active timers
+    const preset = getDifficultyPreset(difficulty);
+
     this.sessionId += 1;
     this.cancelPendingMismatchTimer();
 
-    const preset = getDifficultyPreset(difficulty);
     this.difficulty = preset.id;
     this.gridSize = preset.gridSize;
     this.totalPairs = preset.totalPairs;
@@ -385,6 +464,7 @@ export class GameEngine {
     this.moves = 0;
     this.accumulatedElapsedMs = 0;
     this.timerStartMs = null;
+    this.lastMonotonicNowMs = null;
 
     // Pick totalPairs unique figures from the fixed 75-figure catalog
     const allFigureIds: number[] = [];
@@ -404,6 +484,8 @@ export class GameEngine {
     const shuffledDeck = fisherYatesShuffle(deck, this.rng);
 
     this.cards = [];
+    this.cardSnapshots = [];
+    this.cardIndexById.clear();
     this.cardsById.clear();
 
     let deckIndex = 0;
@@ -423,7 +505,10 @@ export class GameEngine {
             figureId,
             visibility: 'closed',
           };
+          const cardIndex = this.cards.length;
           this.cards.push(card);
+          this.cardSnapshots.push(freezeCardState(card));
+          this.cardIndexById.set(card.id, cardIndex);
           this.cardsById.set(card.id, card);
         }
       }
@@ -435,6 +520,9 @@ export class GameEngine {
   }
 
   private resolveOpenedPair(): void {
+    if (!this.isPlayablePhase()) {
+      return;
+    }
     const firstId = this.openCardIds[0];
     const secondId = this.openCardIds[1];
     if (!firstId || !secondId) {
@@ -450,19 +538,18 @@ export class GameEngine {
     this.moves += 1;
 
     if (first.figureId === second.figureId) {
-      first.visibility = 'matched';
-      second.visibility = 'matched';
+      this.setCardVisibility(first, 'matched');
+      this.setCardVisibility(second, 'matched');
       this.openCardIds = [];
       this.foundPairs += 1;
 
-      const pairIds: readonly [string, string] = [first.id, second.id];
+      const pairIds = Object.freeze<readonly [string, string]>([first.id, second.id]);
 
       if (this.foundPairs === this.totalPairs) {
         this.freezeTimer();
         this.phase = 'won';
-        const wonSnapshot = this.getSnapshot();
-        this.emit({ type: 'pair_matched', cardIds: pairIds, snapshot: wonSnapshot });
-        this.emit({ type: 'game_won', snapshot: wonSnapshot });
+        this.emit({ type: 'pair_matched', cardIds: pairIds, snapshot: this.getSnapshot() });
+        this.emit({ type: 'game_won', snapshot: this.getSnapshot() });
       } else {
         this.emit({
           type: 'pair_matched',
@@ -473,30 +560,30 @@ export class GameEngine {
       return;
     }
 
-    // Mismatch: lock input during brief preview + 0.5s close animation
-    const pairIds: readonly [string, string] = [first.id, second.id];
+    // Mismatch: schedule close timer BEFORE emitting so re-entrant pause/restart/destroy cancels cleanly
+    const pairIds = Object.freeze<readonly [string, string]>([first.id, second.id]);
     const activeSessionId = this.sessionId;
     this.phase = 'resolving_mismatch';
     this.pendingMismatchIds = pairIds;
 
-    this.emit({
-      type: 'pair_mismatched',
-      cardIds: pairIds,
-      previewMs: this.mismatchPreviewMs,
-      closeDurationMs: this.mismatchCloseDurationMs,
-      snapshot: this.getSnapshot(),
-    });
-
     const totalDelayMs = this.mismatchPreviewMs + this.mismatchCloseDurationMs;
     this.pendingMismatchHandle = this.scheduler.schedule(() => {
-      if (this.sessionId !== activeSessionId) {
+      if (this.destroyed || this.sessionId !== activeSessionId) {
         return;
       }
       this.flushPendingMismatch(true);
     }, totalDelayMs);
+
+    this.emit({
+      type: 'pair_mismatched',
+      cardIds: Object.freeze<readonly [string, string]>([pairIds[0], pairIds[1]]),
+      previewMs: this.mismatchPreviewMs,
+      closeDurationMs: this.mismatchCloseDurationMs,
+      snapshot: this.getSnapshot(),
+    });
   }
 
-  private flushPendingMismatch(emitEvent: boolean): void {
+  private closePendingMismatchState(): readonly [string, string] | null {
     const pairIds = this.pendingMismatchIds;
     this.cancelPendingMismatchTimer();
 
@@ -504,7 +591,7 @@ export class GameEngine {
       for (const id of pairIds) {
         const card = this.cardsById.get(id);
         if (card && card.visibility === 'open') {
-          card.visibility = 'closed';
+          this.setCardVisibility(card, 'closed');
         }
       }
     }
@@ -513,11 +600,16 @@ export class GameEngine {
     if (this.phase === 'resolving_mismatch') {
       this.phase = 'playing';
     }
+    return pairIds;
+  }
+
+  private flushPendingMismatch(emitEvent: boolean): void {
+    const pairIds = this.closePendingMismatchState();
 
     if (emitEvent && pairIds) {
       this.emit({
         type: 'cards_closed',
-        cardIds: pairIds,
+        cardIds: Object.freeze<readonly [string, string]>([pairIds[0], pairIds[1]]),
         snapshot: this.getSnapshot(),
       });
     }
@@ -531,24 +623,46 @@ export class GameEngine {
     this.pendingMismatchIds = null;
   }
 
+  private advanceMonotonicTimer(): void {
+    if (this.timerStartMs === null) {
+      return;
+    }
+    const current = this.now();
+    if (!Number.isFinite(current)) {
+      return;
+    }
+    const prev = this.lastMonotonicNowMs ?? this.timerStartMs;
+    if (current > prev) {
+      this.accumulatedElapsedMs += current - prev;
+    }
+    this.lastMonotonicNowMs = current;
+  }
+
   private freezeTimer(): void {
     if (this.timerStartMs !== null) {
-      const delta = Math.max(0, this.now() - this.timerStartMs);
-      this.accumulatedElapsedMs += delta;
+      this.advanceMonotonicTimer();
       this.timerStartMs = null;
+      this.lastMonotonicNowMs = null;
     }
   }
 
   private computeElapsedMs(): number {
-    if (this.timerStartMs === null) {
-      return this.accumulatedElapsedMs;
-    }
-    return this.accumulatedElapsedMs + Math.max(0, this.now() - this.timerStartMs);
+    this.advanceMonotonicTimer();
+    return this.accumulatedElapsedMs;
   }
 
   private emit(event: GameEvent): void {
-    for (const listener of this.listeners) {
-      listener(event);
+    const snapshotListeners = Array.from(this.listeners);
+    for (const listener of snapshotListeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        if (this.onListenerError) {
+          this.onListenerError(error, event);
+        } else {
+          console.error(`GameEngine listener threw on "${event.type}":`, error);
+        }
+      }
     }
   }
 }

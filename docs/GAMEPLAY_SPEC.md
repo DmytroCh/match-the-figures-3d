@@ -7,7 +7,7 @@
 
 ## 1. Core Concept
 
-**Match the Figures 3D** brings pair-matching memory gameplay onto the **6 walls of a 3D cube** (visually inspired by a Rubik's Cube).
+**Match the Figures 3D** brings pair-matching memory gameplay onto the **6 walls of a 3D cube**.
 
 - Individual cube pieces **do not twist or slide** — instead, every cell on all 6 walls is a **flippable memory card**.
 - Navigating past any border of the active wall with the TV remote's arrow keys smoothly **rotates the entire cube 90°** to bring the adjacent wall to the front.
