@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SafeStorage, type StorageBackend } from './storage';
-import { exitTvApp } from './tvExit';
+import { exitTvApp, registerTvKeys } from './tvExit';
 
 class MemoryStorageBackend implements StorageBackend {
   private readonly store = new Map<string, string>();
@@ -64,10 +64,64 @@ describe('SafeStorage', () => {
     });
     expect(corruptedStorage.loadBestRecord('easy')).toBeNull();
   });
+
+  it('serves in-memory fallback when getItem succeeds but setItem throws QuotaExceededError', () => {
+    const store = new Map<string, string>();
+    const quotaBackend: StorageBackend = {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+
+    const storage = new SafeStorage(quotaBackend);
+    storage.saveSettings({ difficulty: 'hard', soundEnabled: false });
+    expect(storage.loadSettings()).toEqual({ difficulty: 'hard', soundEnabled: false });
+
+    const outcome = storage.recordResult('hard', 45_000, 52);
+    expect(outcome.isNewBest).toBe(true);
+    expect(storage.loadBestRecord('hard')).toEqual({ bestTimeMs: 45_000, fewestMoves: 52 });
+  });
+
+  it('caches parsed records across repeated reads and guards non-finite or malformed values', () => {
+    const getItemSpy = vi.fn((key: string): string | null => {
+      if (key === 'mtf3d_record_v1_medium') {
+        return '[]';
+      }
+      if (key === 'mtf3d_record_v1_hard') {
+        return '{"bestTimeMs":1000,"fewestMoves":1.5}';
+      }
+      return null;
+    });
+    const setItemSpy = vi.fn();
+    const storage = new SafeStorage({ getItem: getItemSpy, setItem: setItemSpy });
+
+    expect(storage.loadBestRecord('medium')).toBeNull();
+    expect(storage.loadBestRecord('hard')).toBeNull();
+
+    // Non-finite recordResult inputs must NOT create or overwrite a valid personal best
+    const invalidFirst = storage.recordResult('easy', Number.NaN, Number.POSITIVE_INFINITY);
+    expect(invalidFirst.isNewBest).toBe(false);
+    expect(storage.loadBestRecord('easy')).toBeNull();
+
+    const validOutcome = storage.recordResult('easy', 45_000, 18);
+    expect(validOutcome.isNewBest).toBe(true);
+
+    const invalidOverwrite = storage.recordResult('easy', Number.NaN, Number.POSITIVE_INFINITY);
+    expect(invalidOverwrite.isNewBest).toBe(false);
+    expect(invalidOverwrite.record).toEqual({ bestTimeMs: 45_000, fewestMoves: 18 });
+    expect(storage.loadBestRecord('easy')).toEqual({ bestTimeMs: 45_000, fewestMoves: 18 });
+
+    // Repeated reads hit cache rather than re-reading backend
+    getItemSpy.mockClear();
+    expect(storage.loadBestRecord('easy')).toEqual(validOutcome.record);
+    expect(storage.loadBestRecord('easy')).toEqual(validOutcome.record);
+    expect(getItemSpy).not.toHaveBeenCalled();
+  });
 });
 
-describe('exitTvApp', () => {
-  it('invokes Tizen, webOS, or window.close in priority order', () => {
+describe('exitTvApp & registerTvKeys', () => {
+  it('invokes Tizen, webOS, or window.close in priority order and registers Tizen Exit key', () => {
     const tizenExit = vi.fn();
     expect(
       exitTvApp({
@@ -76,14 +130,25 @@ describe('exitTvApp', () => {
     ).toBe('tizen');
     expect(tizenExit).toHaveBeenCalledTimes(1);
 
-    const webosClose = vi.fn();
-    expect(exitTvApp({ webOSSystem: { close: webosClose } })).toBe('webos');
-    expect(webosClose).toHaveBeenCalledTimes(1);
+    // LG webOS official exit via window.close() when webOSSystem is present
+    const webosWinClose = vi.fn();
+    expect(exitTvApp({ webOSSystem: {}, close: webosWinClose })).toBe('webos');
+    expect(webosWinClose).toHaveBeenCalledTimes(1);
+
+    // LG webOS fallback via webOSSystem.platformBack()
+    const platformBack = vi.fn();
+    expect(exitTvApp({ webOSSystem: { platformBack } })).toBe('webos');
+    expect(platformBack).toHaveBeenCalledTimes(1);
 
     const winClose = vi.fn();
     expect(exitTvApp({ close: winClose })).toBe('window_close');
     expect(winClose).toHaveBeenCalledTimes(1);
 
     expect(exitTvApp({})).toBe('unsupported');
+
+    // Tizen remote key registration
+    const registerKey = vi.fn();
+    registerTvKeys({ tizen: { tvinputdevice: { registerKey } } });
+    expect(registerKey).toHaveBeenCalledWith('Exit');
   });
 });

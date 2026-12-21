@@ -4,6 +4,7 @@ export interface FigureDefinition {
   readonly id: number;
   readonly name: string;
   readonly color: string;
+  readonly svgBody: string;
   readonly svgMarkup: string;
 }
 
@@ -70,7 +71,7 @@ function wrapFigureSvg(color: string, body: string): string {
  * #f1c232, #6aa84f, #a61c00, #45818e, #3c78d8, #3d85c6, #674ea7, #a64d79),
  * refined for high 10-foot Smart TV contrast on dark card faces.
  * IDs 10-74 expand to 75 structurally unique silhouettes covering Easy (12),
- * Medium (27), Hard (48), and Expert (75) cube presets.
+ * Medium (27), Hard (48), and Very Hard (75) cube presets.
  */
 const RAW_FIGURES: readonly RawFigureSpec[] = [
   // --- Group A: 10 Core Geometric Shapes (IDs 0-9) ---
@@ -123,8 +124,8 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
     name: 'Isometric Cube',
     color: '#ec407a',
     body:
-      '<polygon points="20,44 44,20 108,20 84,44" fill="rgba(255,255,255,0.14)"/>' +
-      '<polygon points="84,44 108,20 108,84 84,108" fill="rgba(255,255,255,0.06)"/>' +
+      '<polygon points="20,44 44,20 108,20 84,44" fill="#ffffff" fill-opacity="0.14" stroke="none"/>' +
+      '<polygon points="84,44 108,20 108,84 84,108" fill="#ffffff" fill-opacity="0.06" stroke="none"/>' +
       '<rect x="20" y="44" width="64" height="64"/>' +
       '<polyline points="20,44 44,20 108,20 108,84 84,108"/>' +
       '<line x1="84" y1="44" x2="108" y2="20"/>',
@@ -144,7 +145,7 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
   {
     name: 'Crescent',
     color: '#b39ddb',
-    body: '<path d="M84,22 A44,44 0 1,0 84,106 A32,32 0 1,1 84,22 Z"/>',
+    body: '<path d="M84,22 A44,44 0 1,0 84,106 A42,42 0 1,1 84,22 Z"/>',
   },
   {
     name: 'Plus Cross',
@@ -185,8 +186,8 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
     name: 'Isometric Pyramid',
     color: '#ffb74d',
     body:
-      '<polygon points="64,16 20,92 64,110" fill="rgba(255,255,255,0.12)"/>' +
-      '<polygon points="64,16 64,110 108,92" fill="rgba(255,255,255,0.04)"/>' +
+      '<polygon points="64,16 20,92 64,110" fill="#ffffff" fill-opacity="0.12" stroke="none"/>' +
+      '<polygon points="64,16 64,110 108,92" fill="#ffffff" fill-opacity="0.04" stroke="none"/>' +
       '<polygon points="64,16 20,92 64,110 108,92"/>' +
       '<line x1="64" y1="16" x2="64" y2="110"/>',
   },
@@ -194,7 +195,7 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
     name: 'Cylinder',
     color: '#64b5f6',
     body:
-      '<ellipse cx="64" cy="30" rx="38" ry="13" fill="rgba(255,255,255,0.12)"/>' +
+      '<ellipse cx="64" cy="30" rx="38" ry="13" fill="#ffffff" fill-opacity="0.12"/>' +
       '<line x1="26" y1="30" x2="26" y2="96"/>' +
       '<line x1="102" y1="30" x2="102" y2="96"/>' +
       '<path d="M26,96 A38,13 0 0,0 102,96"/>',
@@ -210,7 +211,7 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
   {
     name: 'Geometric Heart',
     color: '#ff6e6e',
-    body: '<path d="M64,108 L20,64 A24,24 0 0,1 64,36 A24,24 0 0,1 108,64 Z"/>',
+    body: '<path d="M64,108 L20,64 A27,27 0 0,1 64,36 A27,27 0 0,1 108,64 Z"/>',
   },
 
   // --- Group C: 24 Distinct Compound & Emblem Figures (IDs 24-47) ---
@@ -243,7 +244,7 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
     name: 'Isometric Cone',
     color: '#ffd740',
     body:
-      '<ellipse cx="64" cy="96" rx="40" ry="14" fill="rgba(255,255,255,0.12)"/>' +
+      '<ellipse cx="64" cy="96" rx="40" ry="14" fill="#ffffff" fill-opacity="0.12"/>' +
       '<polyline points="24,96 64,18 104,96"/>',
   },
   {
@@ -315,8 +316,7 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
     color: '#4dd0e1',
     body:
       '<polygon points="20,98 52,30 84,98"/>' +
-      '<polyline points="52,30 78,20 108,86 84,98"/>' +
-      '<line x1="78" y1="20" x2="108" y2="86"/>',
+      '<polyline points="52,30 78,20 108,86 84,98"/>',
   },
   {
     name: 'Hexagonal Gem',
@@ -562,13 +562,17 @@ const RAW_FIGURES: readonly RawFigureSpec[] = [
   },
 ];
 
-export const FIGURE_CATALOG: readonly FigureDefinition[] = RAW_FIGURES.map(
-  (spec, index): FigureDefinition => ({
-    id: index,
-    name: spec.name,
-    color: spec.color,
-    svgMarkup: wrapFigureSvg(spec.color, spec.body),
-  }),
+export const FIGURE_CATALOG: readonly FigureDefinition[] = Object.freeze(
+  RAW_FIGURES.map(
+    (spec, index): FigureDefinition =>
+      Object.freeze({
+        id: index,
+        name: spec.name,
+        color: spec.color,
+        svgBody: spec.body,
+        svgMarkup: wrapFigureSvg(spec.color, spec.body),
+      }),
+  ),
 );
 
 if (FIGURE_CATALOG.length !== TOTAL_UNIQUE_FIGURES) {
@@ -578,6 +582,9 @@ if (FIGURE_CATALOG.length !== TOTAL_UNIQUE_FIGURES) {
 }
 
 export function getFigureById(figureId: number): FigureDefinition {
+  if (!Number.isInteger(figureId)) {
+    throw new RangeError(`Unknown figureId: ${String(figureId)}`);
+  }
   const figure = FIGURE_CATALOG[figureId];
   if (!figure) {
     throw new RangeError(`Unknown figureId: ${String(figureId)}`);

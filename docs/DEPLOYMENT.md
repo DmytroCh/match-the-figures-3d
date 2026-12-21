@@ -16,8 +16,8 @@ This runs:
 1. Strict TypeScript check (`npm run typecheck`)
 2. ESLint check (`npm run lint`)
 3. Unit & restart-stability tests (`npm run test`)
-4. Offline Vite build with both modern and **Chromium 53+ legacy ES5 chunks** (`npm run build`)
-5. Legacy Smart TV bundle QA (`npm run check-legacy`) — checks zero external URLs, relative `./assets/` paths, Chromium 53+ safe CSS, ES5 legacy output, and cold-start size budget
+4. Offline Vite build with both modern and **Chromium 53+ legacy ES2015 chunks** (`npm run build`) — local `./assets/` tags strip `crossorigin` for `file://` WebView compatibility
+5. Legacy Smart TV bundle QA (`npm run check-legacy`) — checks offline HTML, relative paths, Chromium 53+ safe CSS, strict Acorn ES2015 AST parse, bundle URL allowlist, and full 500 kB cold-start transfer budget (including `public/` static media)
 
 The self-contained production output lives in `dist/`.
 
@@ -30,7 +30,7 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 - **GitHub Pages:** Publish the contents of `dist/` directly to your `gh-pages` branch or GitHub Pages artifact workflow.
 - **itch.io (HTML5 Browser Embed — https://dmytroch.itch.io/match-the-figures-3d):**
   1. Run `npm run pack:itch` to run `npm run verify` and overwrite `release/match-the-figures-3d-itch.zip` (with `index.html` at the archive root and POSIX forward-slash paths).
-  2. Every push to `main` also builds and uploads `match-the-figures-3d-itch` as a downloadable GitHub Actions artifact in `.github/workflows/deploy-pages.yml` (no automatic push to itch.io yet).
+  2. Every PR runs `.github/workflows/ci.yml` (`npm run verify` + ZIP pack), and every push to `main` builds and uploads `match-the-figures-3d-itch` as a downloadable GitHub Actions artifact in `.github/workflows/deploy-pages.yml` (14-day retention; no automatic push to itch.io yet).
   3. On itch.io (**Edit game** / **Create new project**): set **Kind of project** to `HTML`, upload `release/match-the-figures-3d-itch.zip`, and check **"This file will be played in the browser"**.
   4. **Recommended Embed Options:** Viewport `1024 × 576` (or `960 × 540`) to avoid horizontal scrollbars on 1280px screens, enable **Fullscreen button** and **Mobile friendly**, leave **Automatically start on page load** and **SharedArrayBuffer** unchecked.
   5. **Theme & Screenshots:** Use dark page colors (`#101217` background, `#e6edf3` text) in **Edit theme**; itch.io hides screenshots on desktop by default for HTML5 embeds (`Auto`), so set **Layout → Screenshots → Sidebar** if you want screenshots visible on desktop.
@@ -67,7 +67,7 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
    ```bash
    tizen package -t wgt -s <your-certificate-profile> -- <staging-folder>
    ```
-6. Back button (`10009` Return) opens the in-game Menu and invokes `tizen.application.getCurrentApplication().exit()` when Exit is confirmed.
+6. Back button (`10009` Return) opens the in-game Menu, Exit (`10182`) is registered via `tizen.tvinputdevice.registerKey('Exit')` (backed by `<tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>`), and confirmed Exit invokes `tizen.application.getCurrentApplication().exit()`.
 
 ---
 
@@ -82,7 +82,10 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
    ```bash
    ares-package <staging-folder>
    ```
-5. `disableBackHistoryAPI: true` ensures Back (`461`) routes cleanly to the in-game Menu, and confirmed Exit invokes `webOSSystem.close()`.
+5. `disableBackHistoryAPI: true` ensures Back (`461`) routes cleanly to the in-game Menu, `splashBackground` displays `banner-1280x720.png`, and confirmed Exit invokes `window.close()` (with `webOSSystem.platformBack()` fallback).
+
+### Content Security Policy (CSP) Note
+Because `@vitejs/plugin-legacy` injects small inline bootstrap `<script>` blocks into `dist/index.html` to select modern vs. Chromium 53+ legacy chunks, hosts configuring a strict `Content-Security-Policy` header should authorize those inline bootstrap scripts via SHA-256 script hashes or per-request nonces rather than a bare `script-src 'self'`.
 
 ---
 
@@ -98,4 +101,5 @@ All artwork is **100% original** artwork authored for this project:
 - `store-assets/tv-banner-1280x720.png` — 16:9 HD TV store banner / splash art
 - `store-assets/tv-banner-1600x400.png` — 4:1 wide store header banner
 - `store-assets/tv-tile-512x288.png` — 16:9 Smart TV app-row tile
-- `public/favicon.svg` — Browser tab icon
+- Additional store-portal JPEG exports (`*.jpg`) in `store-assets/` (`app-icon-128.jpg`, `app-icon-512.jpg`, `itch-*.jpg`, `tv-banner-1800x450.jpg`, `tv-banner-480x270.jpg`, `tv-tile-512x288.jpg`, etc.)
+- `public/favicon.svg`, `public/buymeacoffee-badge.png`, `public/buymeacoffee-qr.jpg` — Browser tab icon & Buy Me a Coffee support artwork

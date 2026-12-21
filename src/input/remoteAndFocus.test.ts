@@ -29,7 +29,40 @@ describe('normalizeKeyEvent & RemoteController', () => {
     expect(normalizeKeyEvent({ keyCode: 10009 })).toBe('back'); // Samsung Tizen
     expect(normalizeKeyEvent({ keyCode: 10182 })).toBe('exit'); // Samsung Tizen Exit
     expect(normalizeKeyEvent({ key: 'Exit' })).toBe('exit');
+    // Android TV / Fire TV / HbbTV variants
+    expect(normalizeKeyEvent({ key: 'Select' })).toBe('confirm');
+    expect(normalizeKeyEvent({ key: 'OK' })).toBe('confirm');
+    expect(normalizeKeyEvent({ key: 'Back' })).toBe('back');
+    expect(normalizeKeyEvent({ key: 'Return' })).toBe('back');
+    expect(normalizeKeyEvent({ keyCode: 23 })).toBe('confirm');
+    expect(normalizeKeyEvent({ keyCode: 4 })).toBe('back');
+    expect(normalizeKeyEvent({ keyCode: 166 })).toBe('back');
     expect(normalizeKeyEvent({ key: 'KeyA', keyCode: 65 })).toBeNull();
+  });
+
+  it('ignores modified browser shortcuts like Alt+ArrowLeft and Ctrl+Enter', () => {
+    const received: RemoteAction[] = [];
+    const controller = new RemoteController({
+      target: {
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+    });
+    controller.subscribe((a) => received.push(a));
+
+    const preventDefault = vi.fn();
+    expect(
+      controller.dispatchKeyEvent({ key: 'ArrowLeft', altKey: true, preventDefault }),
+    ).toBeNull();
+    expect(
+      controller.dispatchKeyEvent({ key: 'Enter', ctrlKey: true, preventDefault }),
+    ).toBeNull();
+    expect(
+      controller.dispatchKeyEvent({ key: 'ArrowRight', metaKey: true, preventDefault }),
+    ).toBeNull();
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(received).toEqual([]);
+    controller.destroy();
   });
 
   it('throttles held directional repeats and ignores repeat on confirm/back', () => {
@@ -228,5 +261,86 @@ describe('FocusManager', () => {
     expect(onUiSound).toHaveBeenLastCalledWith('confirm');
 
     focus.destroy();
+  });
+
+  it('supports responsive gallery column stride, stages Menu difficulty on active progress, and preserves exitReturnMode', () => {
+    const engine = new GameEngine({ difficulty: 'easy', rng: () => 0.1 });
+    const onDifficultyChange = vi.fn();
+    const focus = new FocusManager({
+      engine,
+      initialMode: 'playing',
+      callbacks: { onDifficultyChange },
+    });
+
+    // Dynamic 4-column and 3-column gallery navigation
+    focus.openGallery('menu');
+    focus.setGalleryColumns(4);
+    focus.handleAction('move_down');
+    expect(focus.getState().focusedGalleryIndex).toBe(4);
+    focus.handleAction('move_up');
+    expect(focus.getState().focusedGalleryIndex).toBe(0);
+    focus.setGalleryColumns(3);
+    focus.handleAction('move_down');
+    expect(focus.getState().focusedGalleryIndex).toBe(3);
+    // From index 3 (row 2 in 3-col layout), move_up returns to index 0, NOT Back button
+    focus.handleAction('move_up');
+    expect(focus.getState().galleryFocusOnBack).toBe(false);
+    expect(focus.getState().focusedGalleryIndex).toBe(0);
+
+    // Exit confirmation opened from gallery returns to gallery on Cancel/Back
+    focus.openConfirmExit();
+    expect(focus.getState().mode).toBe('confirm_exit');
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('gallery');
+
+    // Close gallery -> menu -> playing; make real progress (open a pair so moves > 0)
+    focus.closeGallery();
+    focus.closeMenu();
+    expect(focus.getState().mode).toBe('playing');
+    engine.openCardById('front-0-0');
+    engine.openCardById('front-0-1');
+    expect(engine.getSnapshot().moves).toBe(1);
+
+    // Exit confirmation opened from playing pauses engine and resumes playing on Cancel
+    focus.openConfirmExit();
+    expect(engine.getSnapshot().phase).toBe('paused');
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('playing');
+    expect(engine.getSnapshot().phase).toBe('playing');
+
+    // Cycling difficulty in Menu with active progress STAGES the change until OK confirms
+    focus.openMenu();
+    focus.handleAction('move_down'); // restart
+    focus.handleAction('move_down'); // difficulty
+    focus.handleAction('move_right');
+    expect(focus.getState().difficulty).toBe('easy');
+    expect(focus.getState().pendingMenuDifficulty).toBe('medium');
+    expect(onDifficultyChange).not.toHaveBeenCalled();
+
+    // Closing Menu discards staged difficulty and preserves active game progress
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('playing');
+    expect(engine.getSnapshot().difficulty).toBe('easy');
+    expect(engine.getSnapshot().moves).toBe(1);
+
+    // Re-open Menu, stage medium, press OK -> applies difficulty & resets board
+    focus.openMenu();
+    focus.handleAction('move_down');
+    focus.handleAction('move_down');
+    focus.handleAction('move_right');
+    expect(focus.getState().pendingMenuDifficulty).toBe('medium');
+    focus.handleAction('confirm');
+    expect(focus.getState().difficulty).toBe('medium');
+    expect(focus.getState().pendingMenuDifficulty).toBeNull();
+    expect(onDifficultyChange).toHaveBeenCalledWith('medium');
+
+    // Exit confirmation from Victory modal returns to Victory modal on Back
+    focus.showWin();
+    focus.openConfirmExit();
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('won');
+
+    focus.destroy();
+    engine.destroy();
   });
 });

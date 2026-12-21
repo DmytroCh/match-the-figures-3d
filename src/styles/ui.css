@@ -1,6 +1,7 @@
 /*
  * 10-Foot Smart TV HUD, Context-Aware Bottom Legend, Modals & Figure Gallery
  * Strictly Chromium 53+ safe (no flex gap, no inset, no aspect-ratio, no backdrop-filter).
+ * Modern scrollbar-width/scrollbar-color below are progressive enhancements alongside ::-webkit-scrollbar.
  */
 
 .hud-bar {
@@ -171,6 +172,7 @@
   background-color: var(--color-surface-panel);
   border: 1px solid var(--color-card-cover-border);
   border-radius: 8px;
+  font-family: var(--font-family-base);
   font-size: 18px;
   font-weight: 600;
   color: var(--color-focus-accent);
@@ -339,13 +341,26 @@
 }
 
 .support-qr-frame {
-  width: 184px;
-  height: 184px;
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-top: 100%;
   margin: 0 auto 10px auto;
-  padding: 8px;
   background-color: #ffffff;
   border-radius: 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.support-qr-frame .support-qr-img {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  display: block;
+  border-radius: 6px;
 }
 
 .support-qr-img {
@@ -642,6 +657,10 @@
     padding: 4px 12px;
   }
 
+  .modal-scrim {
+    padding: calc(var(--safe-zone-y) + 88px) var(--safe-zone-x) calc(var(--safe-zone-y) + 80px);
+  }
+
   .modal-panel {
     max-width: 640px;
     padding: 40px 46px;
@@ -651,13 +670,54 @@
     max-width: 780px;
   }
 
-  .modal-title--hero {
+  .modal-panel--start {
+    padding: 30px 42px;
+  }
+
+  .modal-panel--start .modal-eyebrow {
+    margin-bottom: 8px;
+    font-size: 18px;
+  }
+
+  .modal-title--hero,
+  .modal-panel--start .modal-title--hero {
+    margin-bottom: 10px;
     font-size: 52px;
   }
 
-  .modal-btn {
+  .modal-panel--start .modal-subtitle,
+  .modal-panel--menu .modal-subtitle {
+    margin-bottom: 18px;
+    font-size: 22px;
+  }
+
+  .modal-panel--menu .modal-title {
+    margin-bottom: 8px;
+    font-size: 42px;
+  }
+
+  .modal-btn,
+  .modal-panel--menu .modal-btn {
+    margin: 6px 0;
     font-size: 28px;
-    padding: 18px 28px;
+    padding: 16px 28px;
+  }
+
+  .modal-panel--start .modal-btn--preset {
+    margin: 7px 0;
+    padding: 14px 26px;
+  }
+
+  .modal-panel--start .preset-name {
+    font-size: 28px;
+  }
+
+  .modal-panel--start .preset-meta {
+    font-size: 19px;
+  }
+
+  .modal-panel--start .preset-right {
+    font-size: 22px;
   }
 
   .game-stage-shell {
@@ -675,8 +735,16 @@
 
   .support-qr-frame {
     margin-bottom: 14px;
-    padding: 12px;
     border-radius: 16px;
+  }
+
+  .support-qr-frame .support-qr-img {
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    width: calc(100% - 20px);
+    height: calc(100% - 20px);
   }
 
   .support-qr-caption {
@@ -796,6 +864,7 @@
 .gallery-scroll {
   position: relative;
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 8px 10px 4px;
   scrollbar-width: thin;
@@ -827,7 +896,7 @@
   align-content: flex-start;
 }
 
-/* Default fallback width; synced dynamically from GALLERY_COLUMNS in focusManager.ts */
+/* Responsive width breakpoints synced with computeGalleryColumns() in stageLayout.ts */
 .gallery-slot {
   width: 16.6667%;
   padding: 8px;
@@ -1043,6 +1112,10 @@
   }
 
   .modal-scrim {
+    padding: 16px 10px 56px 10px;
+  }
+
+  .is-touch-device .modal-scrim {
     padding: 16px 10px;
   }
 
@@ -1061,7 +1134,8 @@
     font-size: 26px;
   }
 
-  .modal-title {
+  .modal-title,
+  .modal-panel--menu .modal-title {
     font-size: 24px;
   }
 
@@ -1295,7 +1369,41 @@
     font-size: 12px;
   }
 
-  .modal-scrim {
+  .modal-scrim,
+  .is-touch-device .modal-scrim {
     padding: 10px 10px;
+  }
+}
+
+/* Narrow landscape phones: drop Best stat & tighten badges so Menu button never clips */
+@media (max-height: 500px) and (max-width: 740px) {
+  .hud-stat--best {
+    display: none;
+  }
+
+  .hud-stat {
+    font-size: 12px;
+    margin: 0 4px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 5px;
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-stat-value.is-bumped {
+    animation: none;
+  }
+
+  .hud-support-btn,
+  .hud-menu-btn,
+  .modal-btn,
+  .gallery-back-btn,
+  .gallery-item {
+    transition: none;
   }
 }

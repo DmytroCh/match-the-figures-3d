@@ -35,15 +35,6 @@ const BACKDROP_LAYOUT: readonly BackdropPlacement[] = [
   { figureId: 74, x: 1030, y: 465, size: 245, rotateDeg: -20, opacity: 0.15 }, // Gear Wheel
 ];
 
-function extractSvgInnerMarkup(svgMarkup: string): string {
-  const openEnd = svgMarkup.indexOf('>');
-  const closeStart = svgMarkup.lastIndexOf('</svg>');
-  if (openEnd === -1 || closeStart === -1 || closeStart <= openEnd) {
-    return '';
-  }
-  return svgMarkup.slice(openEnd + 1, closeStart);
-}
-
 /**
  * Generates a 100% original ambient geometric wireframe backdrop using our
  * expanded 75-figure catalog on a dark wireframe stage (#121418 / #000000).
@@ -61,13 +52,12 @@ export function createStageBackdrop(): HTMLDivElement {
     const scale = item.size / 128;
     // Keep visual line weight crisp and delicate (~2px) regardless of figure scale
     const strokeWidth = Number((2.2 / scale).toFixed(2));
-    const inner = extractSvgInnerMarkup(fig.svgMarkup);
 
     return (
       `<g opacity="${String(item.opacity)}" ` +
       `transform="translate(${String(cx)}, ${String(cy)}) rotate(${String(item.rotateDeg)}) scale(${scale.toFixed(4)}) translate(-64, -64)" ` +
       `stroke="${fig.color}" stroke-width="${String(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round">` +
-      `${inner}</g>`
+      `${fig.svgBody}</g>`
     );
   }).join('');
 

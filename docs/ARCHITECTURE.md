@@ -7,7 +7,7 @@
 ## 1. Architectural Goals
 
 1. **Strict Separation of Concerns:** Game rules, 3D cube math, and TV remote input have **zero dependency on DOM, CSS, Canvas, or WebGL**.
-2. **Swappable Renderer (`GameRenderer`):** Start with `Css3DRenderer` (Milestone 4) while keeping the rendering layer completely replaceable by `Canvas2DRenderer` or `WebGLRenderer` (Milestone 6) with zero changes to `core/` or `input/`.
+2. **Swappable Renderer (`GameRenderer`):** Ships with `Css3DRenderer` while keeping the rendering layer completely replaceable by `Canvas2DRenderer` or `WebGLRenderer` with zero changes to `core/`, `input/`, or `ui/`. Stage & support layout math lives in renderer-agnostic `src/renderer/stageLayout.ts`.
 3. **Clean, Deterministic Foundation:** Unbiased Fisher–Yates shuffle, single centralized keyboard listener, immutable/structured state snapshots, clean restart lifecycle with full timer/animation disposal, and zero fragile DOM indexing.
 4. **Senior Engineering Quality Bar:** TypeScript `strict: true`, no implicit/explicit `any`, pure unit-tested domain modules, deterministic state machine, and explicit cleanup contracts.
 
@@ -48,8 +48,9 @@ src/
 │   └── figureCatalog.ts        # Fixed 75 original geometric figures (ID 0..74, SVG generators)
 ├── renderer/
 │   ├── gameRenderer.ts         # Pluggable GameRenderer interface & interaction callbacks
+│   ├── stageLayout.ts          # Renderer-agnostic cube, support QR, and gallery column layout math
 │   ├── css3dRenderer.ts        # v1 CSS 3D cube renderer (matrix3d/SLERP, swipe/drag, 4 rotate arrows)
-│   └── css3dRenderer.test.ts   # Unit tests for swipe classification & TV/mobile cube sizing
+│   └── css3dRenderer.test.ts   # Unit tests for Css3DRenderer lifecycle, gestures, SLERP & stage layout
 ├── ui/
 │   ├── hud.ts                  # Top HUD (Pairs, Moves, Time, Best, Difficulty, SFX, Menu) + Bottom Legend
 │   ├── modals.ts               # Start screen, Game Menu, Figures Gallery, Contacts, Confirm Exit & Win modal
@@ -58,8 +59,9 @@ src/
 ├── audio/
 │   └── soundEngine.ts          # Procedural Web Audio SFX + mute toggle
 ├── platform/
-│   ├── storage.ts              # Defensive localStorage wrapper with in-memory fallback
-│   └── tvExit.ts               # Tizen / webOS / Vewd exit adapter
+│   ├── device.ts               # Zero-telemetry Smart TV / mobile / desktop UA classification
+│   ├── storage.ts              # Defensive cached localStorage wrapper with in-memory fallback
+│   └── tvExit.ts               # Tizen / webOS / Vewd exit & remote key registration adapter
 └── styles/
     ├── tokens.css              # Color palette & TV 10-foot typography / safe-zone tokens
     ├── base.css                # Reset & 720p/1080p responsive safe-zone layout
@@ -91,9 +93,9 @@ A common pitfall with CSS 3D cubes is using naive Euler angles (`rotateX`, `rota
 
 ## 4. Core Domain Types & Renderer Contract
 
-### Key Domain Types (`src/core/types.ts`)
+### Key Domain Types (`src/core/presets.ts`, `src/core/types.ts`)
 ```ts
-export type DifficultyId = 'easy' | 'medium' | 'hard' | 'expert'; // 2x2 (12), 3x3 (27), 4x4 (48), 5x5 (75)
+export type DifficultyId = 'easy' | 'medium' | 'hard' | 'expert'; // in src/core/presets.ts
 export type FaceId = 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom';
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type GamePhase = 'ready' | 'playing' | 'resolving_mismatch' | 'paused' | 'won';
@@ -116,7 +118,7 @@ export interface GameSnapshot {
   readonly focusScreenRow: number;
   readonly focusScreenCol: number;
   readonly focusedCardId: string;
-  readonly orientationMatrix: readonly number[]; // 3x3 integer basis
+  readonly orientationMatrix: Mat3; // frozen 9-element 3x3 integer basis
   readonly cards: readonly CardState[];
   readonly foundPairs: number;
   readonly totalPairs: number;
@@ -182,7 +184,7 @@ export interface GameRenderer {
   - 100% coverage of `cubeMath.ts` (all 24 orientations, full 4-step loops return to exact start face & cell, every edge crossing).
   - Full state-machine tests for `gameEngine.ts` (Fisher–Yates uniqueness, all 4 presets, cross-wall matching, mismatch lock & close, mid-turn restart, pause/resume, win condition).
   - Focus routing tests for `focusManager.ts` (Start ↔ Cube ↔ Menu ↔ Gallery / Contacts / Exit ↔ Win transitions).
-- **Clean Commits & Modularity:** Keep files focused (< ~250–300 LOC where practical), pure functions preferred, explicit types at every module boundary.
+- **Clean Commits & Modularity:** Keep modules cohesive with clear boundaries, pure functions preferred, explicit types at every module boundary.
 
 ---
 
@@ -190,5 +192,5 @@ export interface GameRenderer {
 
 - **Decision:** Keep and polish **`Css3DRenderer`** (Option A) for v1 release.
 - **Direct Rotation API:** Alongside edge-crossing D-pad navigation (`GameEngine.moveFocus`), `GameEngine.rotateCube(direction)` rotates the cube 90° directly for touch swipes, mouse drags, and on-screen rotation arrows while respecting pause and mismatch-lock phases.
-- **Rationale:** Live evaluation of the 6-walled memory cube confirmed crisp vector legibility, smooth gimbal-lock-free quaternion SLERP rotations, **0 runtime third-party dependencies**, **~50 kB gzipped** modern total transfer (~57 kB gzipped legacy Chromium 53+ transfer including polyfills), and maximum compatibility across older Chromium 53+ Smart TV browsers as well as desktop and mobile browsers.
-- **Future Extensibility:** The `GameRenderer` interface (`src/renderer/gameRenderer.ts`) remains cleanly decoupled from `core/` and `input/`, preserving the option to plug in a `Canvas2DRenderer` or `WebGLRenderer` (Three.js WebGL 1) in a future version without modifying game or remote logic.
+- **Rationale:** Live evaluation of the 6-walled memory cube confirmed crisp vector legibility, smooth gimbal-lock-free quaternion SLERP rotations, **0 runtime third-party dependencies**, **~53 kB gzipped** modern code transfer (`~62 kB` legacy Chromium 53+ including polyfills; `~129–139 kB` including static media), and maximum compatibility across older Chromium 53+ Smart TV browsers as well as desktop and mobile browsers.
+- **Future Extensibility:** `GameRenderer` (`src/renderer/gameRenderer.ts`) and `stageLayout.ts` remain cleanly decoupled from `core/`, `input/`, and `ui/`, preserving the option to plug in a `Canvas2DRenderer` or `WebGLRenderer` in a future version without modifying game, remote, or HUD logic.

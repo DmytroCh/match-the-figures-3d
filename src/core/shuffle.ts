@@ -7,13 +7,16 @@ export type Rng = () => number;
 export function fisherYatesShuffle<T>(items: readonly T[], rng: Rng = Math.random): T[] {
   const result = items.slice();
   for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    const current = result[i];
-    const swapTarget = result[j];
-    if (current !== undefined && swapTarget !== undefined) {
-      result[i] = swapTarget;
-      result[j] = current;
+    const sample = rng();
+    if (!Number.isFinite(sample) || sample < 0 || sample >= 1) {
+      throw new RangeError(
+        `RNG must return a finite number in [0, 1); received ${String(sample)}.`,
+      );
     }
+    const j = Math.floor(sample * (i + 1));
+    const current = result[i] as T;
+    result[i] = result[j] as T;
+    result[j] = current;
   }
   return result;
 }

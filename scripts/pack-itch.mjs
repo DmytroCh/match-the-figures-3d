@@ -23,6 +23,43 @@ function crc32(buf) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+function compareCodeUnits(a, b) {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
+function normalizeAndValidateEntryName(rawName) {
+  const normalized = String(rawName).replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!normalized || normalized.endsWith('/')) {
+    throw new Error(`Invalid ZIP entry name: "${String(rawName)}"`);
+  }
+  const segments = normalized.split('/');
+  for (const segment of segments) {
+    if (!segment || segment === '.' || segment === '..') {
+      throw new Error(`Invalid ZIP entry path (traversal or empty segment): "${String(rawName)}"`);
+    }
+  }
+  return normalized;
+}
+
+export function isMainEntry(argv1, modulePath, platform = process.platform) {
+  if (!argv1) {
+    return false;
+  }
+  const resolver = platform === 'win32' ? path.win32 : path.posix;
+  const resolvedArg = resolver.resolve(argv1);
+  const resolvedMod = resolver.resolve(modulePath);
+  if (platform === 'win32') {
+    return resolvedArg.toLowerCase() === resolvedMod.toLowerCase();
+  }
+  return resolvedArg === resolvedMod;
+}
+
 /**
  * Minimal standard ZIP (DEFLATE, UTF-8, POSIX forward-slash paths) writer
  * using only Node built-ins so Windows builds never emit backslash entry paths.
@@ -30,6 +67,7 @@ function crc32(buf) {
 export function createZipBuffer(entries) {
   const localParts = [];
   const centralParts = [];
+  const seenNames = new Set();
   let offset = 0;
 
   // Fixed DOS timestamp (2026-01-01 00:00:00) keeps output deterministic.
@@ -37,7 +75,12 @@ export function createZipBuffer(entries) {
   const dosDate = ((2026 - 1980) << 9) | (1 << 5) | 1;
 
   for (const entry of entries) {
-    const name = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
+    const name = normalizeAndValidateEntryName(entry.name);
+    if (seenNames.has(name)) {
+      throw new Error(`Duplicate ZIP entry name: "${name}"`);
+    }
+    seenNames.add(name);
+
     const nameBuf = Buffer.from(name, 'utf8');
     const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data);
     const compressed = zlib.deflateRawSync(raw, { level: 9 });
@@ -101,7 +144,7 @@ export function createZipBuffer(entries) {
 function collectFiles(rootDir, currentDir = rootDir) {
   const results = [];
   const items = fs.readdirSync(currentDir, { withFileTypes: true });
-  items.sort((a, b) => a.name.localeCompare(b.name));
+  items.sort((a, b) => compareCodeUnits(a.name, b.name));
 
   for (const item of items) {
     const absPath = path.join(currentDir, item.name);
@@ -145,11 +188,7 @@ export function packItchDist({
   };
 }
 
-const isMain =
-  Boolean(process.argv[1]) &&
-  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-
-if (isMain) {
+if (isMainEntry(process.argv[1], fileURLToPath(import.meta.url))) {
   const result = packItchDist();
   const kb = (result.sizeBytes / 1024).toFixed(2);
   console.log(`itch.io HTML5 package updated: ${path.relative(process.cwd(), result.outputPath)}`);
