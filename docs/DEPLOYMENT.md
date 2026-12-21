@@ -28,11 +28,12 @@ The self-contained production output lives in `dist/`.
 Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 
 - **GitHub Pages:** Publish the contents of `dist/` directly to your `gh-pages` branch or GitHub Pages artifact workflow.
-- **itch.io (HTML5 Browser Embed):**
+- **itch.io (HTML5 Browser Embed — https://dmytroch.itch.io/match-the-figures-3d):**
   1. Run `npm run pack:itch` to run `npm run verify` and overwrite `release/match-the-figures-3d-itch.zip` (with `index.html` at the archive root and POSIX forward-slash paths).
   2. Every push to `main` also builds and uploads `match-the-figures-3d-itch` as a downloadable GitHub Actions artifact in `.github/workflows/deploy-pages.yml` (no automatic push to itch.io yet).
-  3. On itch.io (**Create new project**): set **Kind of project** to `HTML`, upload `release/match-the-figures-3d-itch.zip`, and check **"This file will be played in the browser"**.
-  4. **Recommended Embed Options:** Viewport `1280 × 720` (or `960 × 540`), enable **Fullscreen button** and **Mobile friendly**, leave **Automatically start on page load** and **SharedArrayBuffer** unchecked.
+  3. On itch.io (**Edit game** / **Create new project**): set **Kind of project** to `HTML`, upload `release/match-the-figures-3d-itch.zip`, and check **"This file will be played in the browser"**.
+  4. **Recommended Embed Options:** Viewport `1024 × 576` (or `960 × 540`) to avoid horizontal scrollbars on 1280px screens, enable **Fullscreen button** and **Mobile friendly**, leave **Automatically start on page load** and **SharedArrayBuffer** unchecked.
+  5. **Theme & Screenshots:** Use dark page colors (`#101217` background, `#e6edf3` text) in **Edit theme**; itch.io hides screenshots on desktop by default for HTML5 embeds (`Auto`), so set **Layout → Screenshots → Sidebar** if you want screenshots visible on desktop.
 - **Vewd / Opera TV / TiVo / Titan OS:** Point the TV portal app URL to your hosted `dist/index.html` (HTTPS), or upload a zip of `dist/` if packaging offline. Remote Back key `461`, arrows `37–40`, Enter `13`, and `window.close()` are handled natively.
 
 ### Ready-to-Paste itch.io Store Page Copy
