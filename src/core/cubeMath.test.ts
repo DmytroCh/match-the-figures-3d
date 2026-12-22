@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_FACES,
   FACE_BASES,
   IDENTITY_MAT3,
+  alignTargetQuaternionForDirection,
   computeFocusTilt,
   getActiveFace,
   getFaceIconRotationDeg,
@@ -205,5 +207,71 @@ describe('cubeMath', () => {
     // Center cell on odd grids (3x3, 5x5) is completely balanced
     expect(computeFocusTilt(1, 1, 3, 12)).toEqual({ rotateX: 0, rotateY: 0 });
     expect(computeFocusTilt(2, 2, 5, 12)).toEqual({ rotateX: 0, rotateY: 0 });
+    // Degenerate 1x1 grid stays centered with zero tilt
+    expect(computeFocusTilt(0, 0, 1, 12)).toEqual({ rotateX: 0, rotateY: 0 });
+  });
+
+  it('freezes IDENTITY_MAT3 and validates front-plane alignment on all non-active faces', () => {
+    expect(Object.isFrozen(IDENTITY_MAT3)).toBe(true);
+
+    const orientations = collectAllReachableOrientations();
+    for (const orientation of orientations) {
+      const active = getActiveFace(orientation);
+      for (const face of ALL_FACES) {
+        if (face === active) {
+          continue;
+        }
+        expect(() => getFaceIconRotationDeg(orientation, face)).toThrow(/not aligned/);
+        expect(() => screenToLocalCoord(orientation, face, 3, 0, 0)).toThrow(/not aligned/);
+        expect(() => localToScreenCoord(orientation, face, 3, 0, 0)).toThrow(/not aligned/);
+      }
+    }
+
+    const zeroMat: Mat3 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(() => getActiveFace(zeroMat)).toThrow(/Invalid cube orientation/);
+  });
+
+  it('converts all 24 orientations across every Shepperd branch to exact CSS matrix3d and handles all SLERP branches', () => {
+    const orientations = collectAllReachableOrientations();
+    expect(orientations).toHaveLength(24);
+
+    for (const m of orientations) {
+      const q = mat3ToQuaternion(m);
+      expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 6);
+
+      // Reconstruct expected CSS matrix3d directly from S * m * S (column-major)
+      const fmt = (n: number): string => (n === 0 ? '0' : String(n));
+      const expected =
+        `matrix3d(${fmt(m[0])}, ${fmt(-m[3])}, ${fmt(m[6])}, 0, ` +
+        `${fmt(-m[1])}, ${fmt(m[4])}, ${fmt(-m[7])}, 0, ` +
+        `${fmt(m[2])}, ${fmt(-m[5])}, ${fmt(m[8])}, 0, ` +
+        `0, 0, 0, 1)`;
+      expect(quaternionToCssMatrix3d(q)).toBe(expected);
+    }
+
+    // Antipodal double-cover branch (dot < 0)
+    const qId = mat3ToQuaternion(IDENTITY_MAT3);
+    const qNegId = { x: -qId.x, y: -qId.y, z: -qId.z, w: -qId.w };
+    const qAntiMid = slerpQuaternion(qId, qNegId, 0.5);
+    expect(quaternionToCssMatrix3d(qAntiMid)).toBe(quaternionToCssMatrix3d(qId));
+
+    // Near-identical NLERP branch (dot > 0.9995)
+    const qTiny = { x: 0, y: 0.005, z: 0, w: Math.sqrt(1 - 0.005 * 0.005) };
+    const qNlerp = slerpQuaternion(qId, qTiny, 0.5);
+    expect(Math.hypot(qNlerp.x, qNlerp.y, qNlerp.z, qNlerp.w)).toBeCloseTo(1, 6);
+
+    // 180-degree double-turn disambiguation across ALL 24 orientations x 4 directions (96 cases)
+    const directions: readonly Direction[] = ['left', 'right', 'up', 'down'];
+    for (const startMat of orientations) {
+      const qStart = mat3ToQuaternion(startMat);
+      for (const dir of directions) {
+        const m1 = rotateOrientation(startMat, dir);
+        const m2 = rotateOrientation(m1, dir);
+        const q1 = mat3ToQuaternion(m1);
+        const q2Aligned = alignTargetQuaternionForDirection(qStart, mat3ToQuaternion(m2), dir);
+        const qHalf = slerpQuaternion(qStart, q2Aligned, 0.5);
+        expect(quaternionToCssMatrix3d(qHalf)).toBe(quaternionToCssMatrix3d(q1));
+      }
+    }
   });
 });

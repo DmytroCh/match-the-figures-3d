@@ -209,14 +209,38 @@ describe('GameEngine', () => {
       scheduler,
     });
 
-    // Open first card -> starts timer at t=5000
+    const events: GameEvent[] = [];
+    engine.subscribe((e) => events.push(e));
+
+    // Open two mismatching cards on the active face -> enters resolving_mismatch
+    const snap = engine.getSnapshot();
+    const first = snap.cards.find((c) => c.id === snap.focusedCardId)!;
+    const mismatchCard = snap.cards.find(
+      (c) => c.face === snap.activeFace && c.figureId !== first.figureId,
+    )!;
+
     engine.openFocusedCard();
-    clock += 2000;
+    clock += 1500;
+    engine.focusCardById(mismatchCard.id);
+    engine.openFocusedCard();
+    clock += 500;
+    expect(engine.getSnapshot().phase).toBe('resolving_mismatch');
+    expect(scheduler.pendingCount).toBe(1);
     expect(engine.getSnapshot().elapsedMs).toBe(2000);
 
-    // Pause for 10 seconds -> timer must not advance
+    // Pause mid-mismatch -> cancels timer, closes mismatched cards, freezes timer, enters paused
+    events.length = 0;
     engine.pause();
+    expect(scheduler.pendingCount).toBe(0);
     expect(engine.getSnapshot().phase).toBe('paused');
+    expect(events.map((e) => e.type)).toEqual(['cards_closed', 'paused']);
+    // During cards_closed emitted by pause(), phase must already be 'paused' (no phantom 'playing')
+    expect(events[0]?.snapshot.phase).toBe('paused');
+    expect(engine.getSnapshot().cards.find((c) => c.id === first.id)?.visibility).toBe('closed');
+    expect(engine.getSnapshot().cards.find((c) => c.id === mismatchCard.id)?.visibility).toBe(
+      'closed',
+    );
+
     clock += 10000;
     expect(engine.getSnapshot().elapsedMs).toBe(2000);
 
@@ -377,5 +401,204 @@ describe('GameEngine', () => {
     engine.openFocusedCard();
     expect(engine.getSnapshot().phase).toBe('resolving_mismatch');
     expect(engine.rotateCube('left')).toBe(false);
+  });
+
+  it('prevents re-entrant timer leaks when a pair_mismatched listener pauses or restarts', () => {
+    const scheduler = new ManualScheduler();
+    const engine = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(401),
+      scheduler,
+    });
+
+    engine.subscribe((event) => {
+      if (event.type === 'pair_mismatched') {
+        engine.pause();
+      }
+    });
+
+    const snap = engine.getSnapshot();
+    const first = snap.cards.find((c) => c.id === snap.focusedCardId)!;
+    const mismatch = snap.cards.find(
+      (c) => c.face === snap.activeFace && c.figureId !== first.figureId,
+    )!;
+
+    engine.openFocusedCard();
+    engine.focusCardById(mismatch.id);
+    engine.openFocusedCard();
+
+    expect(engine.getSnapshot().phase).toBe('paused');
+    expect(scheduler.pendingCount).toBe(0);
+
+    // Resuming and opening a new card must not be wiped by a leaked mismatch timer
+    engine.resume();
+    expect(engine.openFocusedCard()).toBe(true);
+    scheduler.runAll();
+    expect(engine.getSnapshot().cards.find((c) => c.id === mismatch.id)?.visibility).toBe('open');
+  });
+
+  it('isolates throwing listeners so multi-step transitions never brick or soft-lock the engine', () => {
+    const scheduler = new ManualScheduler();
+    const errors: unknown[] = [];
+    const engine = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(402),
+      scheduler,
+      onListenerError: (err) => errors.push(err),
+    });
+
+    const seen: string[] = [];
+    engine.subscribe((event) => {
+      if (event.type === 'card_opened' || event.type === 'pair_mismatched') {
+        throw new Error(`boom:${event.type}`);
+      }
+    });
+    engine.subscribe((event) => {
+      seen.push(event.type);
+    });
+
+    const snap = engine.getSnapshot();
+    const first = snap.cards.find((c) => c.id === snap.focusedCardId)!;
+    const mismatch = snap.cards.find(
+      (c) => c.face === snap.activeFace && c.figureId !== first.figureId,
+    )!;
+
+    expect(() => engine.openFocusedCard()).not.toThrow();
+    engine.focusCardById(mismatch.id);
+    expect(() => engine.openFocusedCard()).not.toThrow();
+
+    expect(errors.length).toBeGreaterThanOrEqual(2);
+    expect(seen).toContain('pair_mismatched');
+    expect(engine.getSnapshot().phase).toBe('resolving_mismatch');
+    expect(scheduler.pendingCount).toBe(1);
+
+    scheduler.runAll();
+    expect(engine.getSnapshot().phase).toBe('playing');
+  });
+
+  it('seals the engine after destroy(), freezes elapsed time, and prevents post-disposal timers', () => {
+    const scheduler = new ManualScheduler();
+    let clock = 1000;
+    const engine = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(403),
+      now: () => clock,
+      scheduler,
+    });
+
+    engine.openFocusedCard();
+    clock += 2000;
+    expect(engine.getElapsedMs()).toBe(2000);
+
+    engine.destroy();
+    clock += 5000;
+    expect(engine.getElapsedMs()).toBe(2000);
+    expect(engine.moveFocus('right')).toBe(false);
+    expect(engine.rotateCube('right')).toBe(false);
+    expect(engine.openFocusedCard()).toBe(false);
+    expect(engine.openCardById('front-0-1')).toBe(false);
+    engine.restart();
+    expect(scheduler.pendingCount).toBe(0);
+  });
+
+  it('returns immutable snapshots/events and protects against invalid difficulty and backward clocks', () => {
+    const scheduler = new ManualScheduler();
+    let clock = 5000;
+    const engine = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(404),
+      now: () => clock,
+      scheduler,
+    });
+
+    // Mutating returned orientationMatrix must not mutate live engine state
+    const snap = engine.getSnapshot();
+    expect(Object.isFrozen(snap.orientationMatrix)).toBe(true);
+    expect(() => {
+      (snap.orientationMatrix as unknown as number[])[0] = 99;
+    }).toThrow(TypeError);
+
+    // Mutating pair_mismatched cardIds must not corrupt internal pendingMismatchIds
+    let mismatchCardIds: readonly [string, string] | null = null;
+    engine.subscribe((event) => {
+      if (event.type === 'pair_mismatched') {
+        mismatchCardIds = event.cardIds;
+      }
+    });
+
+    const first = snap.cards.find((c) => c.id === snap.focusedCardId)!;
+    const mismatch = snap.cards.find(
+      (c) => c.face === snap.activeFace && c.figureId !== first.figureId,
+    )!;
+
+    expect(engine.openCardById('right-0-0')).toBe(false);
+    expect(engine.openCardById(first.id)).toBe(true);
+    clock += 2000;
+    expect(engine.getElapsedMs()).toBe(2000);
+    // Wall clock jumps backward -> elapsedMs must stay monotonic
+    clock -= 1500;
+    expect(engine.getElapsedMs()).toBe(2000);
+    clock += 500;
+    expect(engine.getElapsedMs()).toBe(2500);
+
+    expect(engine.openCardById(mismatch.id)).toBe(true);
+    expect(mismatchCardIds).not.toBeNull();
+    expect(Object.isFrozen(mismatchCardIds)).toBe(true);
+
+    // Invalid difficulty throws without cancelling active mismatch timer
+    expect(() => engine.setDifficulty('bogus' as never)).toThrow(RangeError);
+    expect(scheduler.pendingCount).toBe(1);
+    scheduler.runAll();
+    expect(engine.getSnapshot().phase).toBe('playing');
+  });
+
+  it('aborts pair resolution cleanly when a card_opened listener calls destroy() or pause() on the second card', () => {
+    const scheduler1 = new ManualScheduler();
+    const engine1 = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(405),
+      scheduler: scheduler1,
+    });
+    let openedCount1 = 0;
+    engine1.subscribe((event) => {
+      if (event.type === 'card_opened') {
+        openedCount1 += 1;
+        if (openedCount1 === 2) {
+          engine1.destroy();
+        }
+      }
+    });
+
+    const snap1 = engine1.getSnapshot();
+    const first1 = snap1.cards.find((c) => c.id === snap1.focusedCardId)!;
+    const mismatch1 = snap1.cards.find(
+      (c) => c.face === snap1.activeFace && c.figureId !== first1.figureId,
+    )!;
+    engine1.openCardById(first1.id);
+    engine1.openCardById(mismatch1.id);
+    expect(scheduler1.pendingCount).toBe(0);
+    expect(engine1.getSnapshot().moves).toBe(0);
+
+    const scheduler2 = new ManualScheduler();
+    const engine2 = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(405),
+      scheduler: scheduler2,
+    });
+    let openedCount2 = 0;
+    engine2.subscribe((event) => {
+      if (event.type === 'card_opened') {
+        openedCount2 += 1;
+        if (openedCount2 === 2) {
+          engine2.pause();
+        }
+      }
+    });
+    engine2.openCardById(first1.id);
+    engine2.openCardById(mismatch1.id);
+    expect(engine2.getSnapshot().phase).toBe('paused');
+    expect(scheduler2.pendingCount).toBe(0);
+    expect(engine2.getSnapshot().moves).toBe(0);
+    engine2.destroy();
   });
 });

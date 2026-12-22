@@ -1,7 +1,7 @@
 import { getDifficultyPreset } from '../core/presets';
 import type { BestRecord, GameSnapshot } from '../core/types';
 import type { UiMode, UiStateSnapshot } from '../input/focusManager';
-import type { SupportLayout } from '../renderer/css3dRenderer';
+import type { SupportLayout } from '../renderer/stageLayout';
 import { formatElapsedTime } from './formatTime';
 
 export const SUPPORT_QR_SRC = './buymeacoffee-qr.jpg';
@@ -55,6 +55,19 @@ export interface TvHudCallbacks {
   readonly onToggleSound?: () => void;
 }
 
+function containsNode(parent: HTMLElement, target: EventTarget | null): boolean {
+  if (!target) {
+    return false;
+  }
+  if (parent === target) {
+    return true;
+  }
+  if (typeof parent.contains === 'function') {
+    return parent.contains(target as Node);
+  }
+  return false;
+}
+
 /**
  * 10-Foot Smart TV Top HUD & Context-Aware Bottom Remote Legend.
  */
@@ -67,18 +80,25 @@ export class TvHud {
   private readonly hudSupportBtnEl: HTMLButtonElement;
   private readonly hudSupportChevronEl: HTMLSpanElement;
   private readonly hudSupportPopoverEl: HTMLDivElement;
-  private readonly supportQrFrameEl: HTMLDivElement;
   private readonly pairsValEl: HTMLElement;
   private readonly movesValEl: HTMLElement;
   private readonly timerValEl: HTMLElement;
   private readonly bestValEl: HTMLElement;
   private readonly bestWrapEl: HTMLElement;
   private readonly diffBadgeEl: HTMLElement;
-  private readonly soundBadgeEl: HTMLElement;
+  private readonly soundBadgeEl: HTMLButtonElement;
   private readonly menuBtnEl: HTMLButtonElement;
 
   private lastLegendMode: UiMode | null = null;
   private lastFoundPairs = 0;
+  private lastPairsText = '';
+  private lastMovesText = '';
+  private lastTimerText = '';
+  private lastDiffLabel = '';
+  private lastBestText = '';
+  private lastBestVisible: boolean | null = null;
+  private lastSoundEnabled: boolean | null = null;
+
   private isPlayingMode = false;
   private supportLayout: SupportLayout = { placement: 'side', cardWidthPx: 224 };
   private supportPopoverOpen = false;
@@ -166,11 +186,12 @@ export class TvHud {
     const diffBadge = document.createElement('div');
     diffBadge.className = 'hud-badge';
 
-    const soundBadge = document.createElement('div');
+    const soundBadge = document.createElement('button');
+    soundBadge.type = 'button';
     soundBadge.className = 'hud-badge hud-badge--sound';
-    soundBadge.setAttribute('role', 'button');
     soundBadge.setAttribute('tabindex', '-1');
     soundBadge.setAttribute('aria-label', 'Toggle sound effects');
+    soundBadge.setAttribute('aria-pressed', 'true');
     soundBadge.addEventListener('click', () => {
       callbacks.onToggleSound?.();
     });
@@ -236,7 +257,6 @@ export class TvHud {
     this.hudSupportBtnEl = hudSupportBtn;
     this.hudSupportChevronEl = hudSupportChevron;
     this.hudSupportPopoverEl = hudSupportPopover;
-    this.supportQrFrameEl = qrFrame;
     this.pairsValEl = pairsItem.value;
     this.movesValEl = movesItem.value;
     this.timerValEl = timerItem.value;
@@ -246,43 +266,90 @@ export class TvHud {
     this.soundBadgeEl = soundBadge;
     this.menuBtnEl = menuBtn;
 
-    this.handleOutsideClick = () => {
-      if (this.supportPopoverOpen) {
-        this.setSupportPopoverOpen(false);
+    // Capture-phase dismissal prevents clicking through onto a card AND works over rotate buttons
+    this.handleOutsideClick = (event: MouseEvent) => {
+      if (!this.supportPopoverOpen) {
+        return;
+      }
+      const target = event?.target ?? null;
+      if (
+        containsNode(this.hudSupportPopoverEl, target) ||
+        containsNode(this.hudSupportBtnEl, target)
+      ) {
+        return;
+      }
+      this.setSupportPopoverOpen(false);
+      if (event && typeof event.stopPropagation === 'function') {
+        event.stopPropagation();
+      }
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
       }
     };
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('click', this.handleOutsideClick);
+      document.addEventListener('click', this.handleOutsideClick, true);
     }
   }
 
   public updateGame(snapshot: GameSnapshot, bestRecord: BestRecord | null): void {
-    this.pairsValEl.textContent = `${String(snapshot.foundPairs)} / ${String(snapshot.totalPairs)}`;
+    const pairsText = `${String(snapshot.foundPairs)} / ${String(snapshot.totalPairs)}`;
+    if (pairsText !== this.lastPairsText) {
+      this.lastPairsText = pairsText;
+      this.pairsValEl.textContent = pairsText;
+    }
     if (snapshot.foundPairs > this.lastFoundPairs) {
       this.pairsValEl.classList.remove('is-bumped');
       void this.pairsValEl.offsetWidth;
       this.pairsValEl.classList.add('is-bumped');
     }
     this.lastFoundPairs = snapshot.foundPairs;
-    this.movesValEl.textContent = String(snapshot.moves);
-    this.timerValEl.textContent = formatElapsedTime(snapshot.elapsedMs);
-    this.diffBadgeEl.textContent = getDifficultyPreset(snapshot.difficulty).label;
+
+    const movesText = String(snapshot.moves);
+    if (movesText !== this.lastMovesText) {
+      this.lastMovesText = movesText;
+      this.movesValEl.textContent = movesText;
+    }
+
+    this.updateTimer(snapshot.elapsedMs);
+
+    const diffLabel = getDifficultyPreset(snapshot.difficulty).label;
+    if (diffLabel !== this.lastDiffLabel) {
+      this.lastDiffLabel = diffLabel;
+      this.diffBadgeEl.textContent = diffLabel;
+    }
 
     if (bestRecord) {
-      this.bestWrapEl.style.display = '';
-      this.bestValEl.textContent = formatElapsedTime(bestRecord.bestTimeMs);
-    } else {
+      if (this.lastBestVisible !== true) {
+        this.lastBestVisible = true;
+        this.bestWrapEl.style.display = '';
+      }
+      const bestText = formatElapsedTime(bestRecord.bestTimeMs);
+      if (bestText !== this.lastBestText) {
+        this.lastBestText = bestText;
+        this.bestValEl.textContent = bestText;
+      }
+    } else if (this.lastBestVisible !== false) {
+      this.lastBestVisible = false;
       this.bestWrapEl.style.display = 'none';
     }
   }
 
   public updateTimer(elapsedMs: number): void {
-    this.timerValEl.textContent = formatElapsedTime(elapsedMs);
+    const nextText = formatElapsedTime(elapsedMs);
+    if (nextText !== this.lastTimerText) {
+      this.lastTimerText = nextText;
+      this.timerValEl.textContent = nextText;
+    }
   }
 
   public updateUi(ui: UiStateSnapshot): void {
-    this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
-    this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
+    if (this.lastSoundEnabled !== ui.soundEnabled) {
+      this.lastSoundEnabled = ui.soundEnabled;
+      this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
+      this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
+      this.soundBadgeEl.setAttribute('aria-pressed', ui.soundEnabled ? 'true' : 'false');
+    }
+
     this.isPlayingMode = ui.mode === 'playing';
     this.menuBtnEl.classList.toggle('is-visible', this.isPlayingMode);
     if (!this.isPlayingMode) {
@@ -300,15 +367,9 @@ export class TvHud {
     this.supportLayout = layout;
     if (layout.placement === 'side') {
       this.setSupportPopoverOpen(false);
-      const widthPx = layout.cardWidthPx;
-      const qrSizePx = Math.max(120, widthPx - 36);
-      this.supportEl.style.width = `${String(widthPx)}px`;
-      this.supportQrFrameEl.style.width = `${String(qrSizePx)}px`;
-      this.supportQrFrameEl.style.height = `${String(qrSizePx)}px`;
+      this.supportEl.style.width = `${String(layout.cardWidthPx)}px`;
     } else {
       this.supportEl.style.width = '';
-      this.supportQrFrameEl.style.width = '';
-      this.supportQrFrameEl.style.height = '';
     }
     this.syncSupportPresentation();
   }
@@ -318,7 +379,7 @@ export class TvHud {
       typeof document !== 'undefined' &&
       typeof document.removeEventListener === 'function'
     ) {
-      document.removeEventListener('click', this.handleOutsideClick);
+      document.removeEventListener('click', this.handleOutsideClick, true);
     }
     this.headerEl.innerHTML = '';
     this.legendEl.innerHTML = '';

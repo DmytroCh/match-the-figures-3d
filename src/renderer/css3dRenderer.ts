@@ -1,6 +1,7 @@
 import { getFigureById } from '../assets/figureCatalog';
 import {
   ALL_FACES,
+  alignTargetQuaternionForDirection,
   computeFocusTilt,
   getFaceIconRotationDeg,
   mat3ToQuaternion,
@@ -16,35 +17,23 @@ import type {
   Quaternion,
 } from '../core/types';
 import type { GameRenderer, RendererInteractionCallbacks } from './gameRenderer';
+import {
+  DESKTOP_FOCUS_TILT_MAX_DEG,
+  computeCubeLayout,
+} from './stageLayout';
+
+export {
+  MIN_SUPPORT_CARD_WIDTH_PX,
+  computeCubeLayout,
+  computeSupportLayout,
+  type CubeLayout,
+  type SupportLayout,
+} from './stageLayout';
 
 const CUBE_ROTATION_DURATION_MS = 280;
-const MIN_CUBE_SIZE_PX = 140;
-const MAX_CUBE_SIZE_PX = 540;
-const COMPACT_STAGE_WIDTH_PX = 780;
-const COMPACT_STAGE_HEIGHT_PX = 360;
-const DESKTOP_ARROW_BTN_PX = 44;
-const COMPACT_ARROW_BTN_PX = 38;
-const TILT_OVERHANG_RATIO = 0.115;
-const FOCUS_TILT_MAX_DEG = 12;
 const DEFAULT_SWIPE_THRESHOLD_PX = 30;
 const TOUCH_MOUSE_GUARD_MS = 600;
-const DRAG_CLICK_SUPPRESS_MS = 350;
-
-export const MIN_SUPPORT_CARD_WIDTH_PX = 168;
-const MAX_SUPPORT_CARD_WIDTH_720_PX = 224;
-const MAX_SUPPORT_CARD_WIDTH_1080_PX = 264;
-const SUPPORT_STAGE_GAP_PX = 16;
-
-export interface CubeLayout {
-  readonly cubeSizePx: number;
-  readonly arrowBtnSizePx: number;
-  readonly arrowOffsetPx: number;
-}
-
-export interface SupportLayout {
-  readonly placement: 'side' | 'hud';
-  readonly cardWidthPx: number;
-}
+const DRAG_CLICK_SUPPRESS_MS = 500;
 
 /**
  * Curved 3D orbital roll-arrow SVGs that visually communicate turning the 3D cube
@@ -107,64 +96,13 @@ export function classifySwipeDirection(
   return dy < 0 ? 'down' : 'up';
 }
 
-/**
- * Solves cube size and rotation-arrow offsets so the tilted 3D cube (~11.5%
- * perspective overhang at 12 deg) and all 4 rotation buttons always fit strictly
- * inside the stage without overlapping the cube, HUD, or bottom legend.
- */
-export function computeCubeLayout(width: number, height: number): CubeLayout {
-  const safeW = Math.max(240, width);
-  const safeH = Math.max(200, height);
-  const minDim = Math.min(safeW, safeH);
-  const isCompact = safeW < COMPACT_STAGE_WIDTH_PX || safeH < COMPACT_STAGE_HEIGHT_PX;
-  const arrowBtnSizePx = isCompact ? COMPACT_ARROW_BTN_PX : DESKTOP_ARROW_BTN_PX;
-  const edgeMarginPx = isCompact ? 6 : 10;
-  const minTiltGapPx = isCompact ? 12 : 16;
-
-  const rawCube = Math.floor(
-    (minDim - 2 * (arrowBtnSizePx + edgeMarginPx)) / (1 + 2 * TILT_OVERHANG_RATIO),
-  );
-  let cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, Math.min(MAX_CUBE_SIZE_PX, rawCube));
-  let tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
-  let arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
-
-  const overflow = cubeSizePx + 2 * arrowOffsetPx - (minDim - 2 * edgeMarginPx);
-  if (overflow > 0) {
-    cubeSizePx = Math.max(MIN_CUBE_SIZE_PX, cubeSizePx - overflow);
-    tiltGapPx = Math.max(minTiltGapPx, Math.ceil(cubeSizePx * TILT_OVERHANG_RATIO));
-    arrowOffsetPx = arrowBtnSizePx + tiltGapPx;
-  }
-
-  return { cubeSizePx, arrowBtnSizePx, arrowOffsetPx };
-}
-
-/**
- * Determines whether the Support QR card fits cleanly beside the cube + left
- * rotation arrow without dropping below MIN_SUPPORT_CARD_WIDTH_PX; otherwise
- * moves support into the top HUD as an expandable Buy Me a Coffee button.
- */
-export function computeSupportLayout(
-  stageWidth: number,
-  cubeSizePx: number,
-  arrowOffsetPx: number,
-): SupportLayout {
-  const maxWidth =
-    stageWidth >= 1400 ? MAX_SUPPORT_CARD_WIDTH_1080_PX : MAX_SUPPORT_CARD_WIDTH_720_PX;
-  const leftSpace = Math.floor(
-    stageWidth / 2 - (cubeSizePx / 2 + arrowOffsetPx) - SUPPORT_STAGE_GAP_PX,
-  );
-  if (leftSpace < MIN_SUPPORT_CARD_WIDTH_PX) {
-    return { placement: 'hud', cardWidthPx: 0 };
-  }
-  return {
-    placement: 'side',
-    cardWidthPx: Math.min(maxWidth, leftSpace),
-  };
-}
-
 interface CardDomRefs {
   readonly root: HTMLDivElement;
   readonly inner: HTMLDivElement;
+  readonly figure: HTMLDivElement;
+  readonly figureId: number;
+  readonly closedLabel: string;
+  figureMounted: boolean;
 }
 
 function easeOutCubic(t: number): number {
@@ -190,12 +128,45 @@ function getFaceTransform(face: FaceId, halfSize: number): string {
   }
 }
 
+function prefersReducedMotion(): boolean {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+  } catch {
+    // Ignore restricted WebView matchMedia errors
+  }
+  return false;
+}
+
+function isInsideRotateButton(target: EventTarget | null): boolean {
+  const el = target as { closest?: (selector: string) => unknown } | null;
+  if (!el || typeof el.closest !== 'function') {
+    return false;
+  }
+  return el.closest('.cube-rotate-btn') !== null;
+}
+
+function findCardIdFromTarget(target: EventTarget | null): string | null {
+  const el = target as {
+    closest?: (selector: string) => { getAttribute?: (name: string) => string | null } | null;
+  } | null;
+  if (!el || typeof el.closest !== 'function') {
+    return null;
+  }
+  const cardEl = el.closest('.cube-card');
+  return cardEl && typeof cardEl.getAttribute === 'function'
+    ? cardEl.getAttribute('data-card-id')
+    : null;
+}
+
 /**
- * CSS 3D 6-Walled Rubik's Memory Cube Renderer (v1 default).
+ * CSS 3D 6-Walled Memory Cube Renderer (v1 default).
  *
  * - Uses exact quaternion SLERP + matrix3d(...) for gimbal-lock-free cube turns.
+ * - Flattens `.cube-face` and uses per-card local perspective to avoid flip clipping
+ *   and keep the global 3D scene to 12 quads on low-RAM ARM Smart TVs.
  * - Uses Chromium 53+ safe CSS (percentage cell positioning, no grid/flex-gap/aspect-ratio).
- * - Preserves crisp 1:1 front wall scaling by pulling the camera back by half cube size.
  */
 export class Css3DRenderer implements GameRenderer {
   public readonly id = 'css3d' as const;
@@ -213,22 +184,28 @@ export class Css3DRenderer implements GameRenderer {
   private cardRefs = new Map<string, CardDomRefs>();
 
   private cubeSizePx = 400;
+  private focusTiltMaxDeg = DESKTOP_FOCUS_TILT_MAX_DEG;
+  private currentPullPx = 0;
 
   private currentQuat: Quaternion = { x: 0, y: 0, z: 0, w: 1 };
   private animFromQuat: Quaternion = { x: 0, y: 0, z: 0, w: 1 };
   private animToQuat: Quaternion = { x: 0, y: 0, z: 0, w: 1 };
   private animStartMs: number | null = null;
+  private animStartPullPx = 0;
   private rafHandle: number | null = null;
 
   private mismatchPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeMismatchIds: readonly [string, string] | null = null;
   private mismatchClosingIds: readonly [string, string] | null = null;
   private focusedCardId: string | null = null;
 
+  private activeTouchId: number | null = null;
   private touchStartPoint: { readonly x: number; readonly y: number } | null = null;
   private mouseStartPoint: { readonly x: number; readonly y: number } | null = null;
   private lastTouchTimeMs = -Infinity;
   private suppressClickUntilMs = -Infinity;
   private detachStageListeners: (() => void) | null = null;
+  private detachWindowMouseUp: (() => void) | null = null;
 
   public mount(
     container: HTMLElement,
@@ -289,12 +266,35 @@ export class Css3DRenderer implements GameRenderer {
         if (event && typeof event.stopPropagation === 'function') {
           event.stopPropagation();
         }
+        if (Date.now() < this.suppressClickUntilMs) {
+          return;
+        }
         this.callbacks.onPointerInteract?.();
         this.callbacks.onCubeRotate?.(dir);
       });
 
       frame.appendChild(btn);
     }
+
+    // Event delegation on pivot avoids binding 300 per-card listeners on 5x5
+    pivot.addEventListener('mouseover', (event) => {
+      if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+        return;
+      }
+      const cardId = findCardIdFromTarget(event.target);
+      if (cardId) {
+        this.callbacks.onCardHover?.(cardId);
+      }
+    });
+    pivot.addEventListener('click', (event) => {
+      if (Date.now() < this.suppressClickUntilMs) {
+        return;
+      }
+      const cardId = findCardIdFromTarget(event.target);
+      if (cardId) {
+        this.callbacks.onCardActivate?.(cardId);
+      }
+    });
 
     container.innerHTML = '';
     container.appendChild(frame);
@@ -328,7 +328,10 @@ export class Css3DRenderer implements GameRenderer {
         this.updateActiveFaceMarker(event.snapshot);
         this.updateFocus(event.snapshot.focusedCardId);
         this.updateFocusParallax(event.snapshot);
-        this.animateRotationTo(mat3ToQuaternion(event.snapshot.orientationMatrix));
+        this.animateRotationTo(
+          mat3ToQuaternion(event.snapshot.orientationMatrix),
+          event.direction,
+        );
         break;
       case 'card_opened':
         this.syncCardStatesByIds(event.snapshot.cards, [event.cardId]);
@@ -363,6 +366,7 @@ export class Css3DRenderer implements GameRenderer {
 
     const layout = computeCubeLayout(width, height);
     this.cubeSizePx = layout.cubeSizePx;
+    this.focusTiltMaxDeg = layout.focusTiltMaxDeg;
 
     if (this.frameEl) {
       const btnHalf = Math.round(layout.arrowBtnSizePx / 2);
@@ -401,7 +405,7 @@ export class Css3DRenderer implements GameRenderer {
       faceEl.style.transform = getFaceTransform(face, half);
     }
 
-    this.applyCameraDepth(0);
+    this.applyCameraDepth(this.rafHandle !== null ? this.currentPullPx : 0);
   }
 
   public destroy(): void {
@@ -409,6 +413,9 @@ export class Css3DRenderer implements GameRenderer {
     this.clearMismatchState();
     this.detachStageListeners?.();
     this.detachStageListeners = null;
+    this.detachWindowMouseUp?.();
+    this.detachWindowMouseUp = null;
+    this.activeTouchId = null;
     this.touchStartPoint = null;
     this.mouseStartPoint = null;
     this.faceEls.clear();
@@ -430,12 +437,15 @@ export class Css3DRenderer implements GameRenderer {
   private rebuildBoard(snapshot: GameSnapshot): void {
     this.cancelRotationAnimation();
     this.cardRefs.clear();
-    // Reset cached focus ID so the newly built DOM card always receives `.is-focused`
     this.focusedCardId = null;
 
-    for (const faceEl of this.faceEls.values()) {
+    const fragments = new Map<FaceId, DocumentFragment>();
+    for (const [face, faceEl] of this.faceEls.entries()) {
       faceEl.innerHTML = '';
       faceEl.setAttribute('data-grid-size', String(snapshot.gridSize));
+      if (typeof document.createDocumentFragment === 'function') {
+        fragments.set(face, document.createDocumentFragment());
+      }
     }
 
     const cellPct = 100 / snapshot.gridSize;
@@ -446,8 +456,12 @@ export class Css3DRenderer implements GameRenderer {
         continue;
       }
 
+      const closedLabel = `Closed card (${card.face} wall, row ${String(card.localRow + 1)}, column ${String(card.localCol + 1)})`;
+
       const cardEl = document.createElement('div');
       cardEl.className = 'cube-card';
+      cardEl.setAttribute('role', 'button');
+      cardEl.setAttribute('aria-label', closedLabel);
       cardEl.setAttribute('data-card-id', card.id);
       cardEl.style.width = `${cellPct.toFixed(4)}%`;
       cardEl.style.height = `${cellPct.toFixed(4)}%`;
@@ -457,41 +471,34 @@ export class Css3DRenderer implements GameRenderer {
       const innerEl = document.createElement('div');
       innerEl.className = 'card-inner';
 
-      // Closed tile cover
       const coverEl = document.createElement('div');
       coverEl.className = 'card-side card-cover';
       const emblemEl = document.createElement('span');
       emblemEl.className = 'card-cover-mark';
       coverEl.appendChild(emblemEl);
 
-      // Revealed figure side
+      // SVG markup is populated lazily on first reveal to avoid parsing 150 SVGs upfront
       const figureEl = document.createElement('div');
       figureEl.className = 'card-side card-figure';
-      const figure = getFigureById(card.figureId);
-      figureEl.innerHTML = figure.svgMarkup;
-      figureEl.setAttribute('aria-label', figure.name);
 
       innerEl.appendChild(coverEl);
       innerEl.appendChild(figureEl);
       cardEl.appendChild(innerEl);
 
-      // Optional pointer support for desktop / mobile / LG Magic Remote without breaking D-pad
-      const cardId = card.id;
-      cardEl.addEventListener('mouseenter', () => {
-        if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
-          return;
-        }
-        this.callbacks.onCardHover?.(cardId);
+      const targetParent = fragments.get(card.face) ?? faceEl;
+      targetParent.appendChild(cardEl);
+      this.cardRefs.set(card.id, {
+        root: cardEl,
+        inner: innerEl,
+        figure: figureEl,
+        figureId: card.figureId,
+        closedLabel,
+        figureMounted: false,
       });
-      cardEl.addEventListener('click', () => {
-        if (Date.now() < this.suppressClickUntilMs) {
-          return;
-        }
-        this.callbacks.onCardActivate?.(cardId);
-      });
+    }
 
-      faceEl.appendChild(cardEl);
-      this.cardRefs.set(cardId, { root: cardEl, inner: innerEl });
+    for (const [face, frag] of fragments.entries()) {
+      this.faceEls.get(face)?.appendChild(frag);
     }
 
     this.currentQuat = mat3ToQuaternion(snapshot.orientationMatrix);
@@ -533,6 +540,20 @@ export class Css3DRenderer implements GameRenderer {
 
     const isRevealed = card.visibility === 'open' || card.visibility === 'matched';
     const isMatched = card.visibility === 'matched';
+
+    if (isRevealed) {
+      const figure = getFigureById(refs.figureId);
+      if (!refs.figureMounted) {
+        refs.figure.innerHTML = figure.svgMarkup;
+        refs.figureMounted = true;
+      }
+      refs.root.setAttribute(
+        'aria-label',
+        isMatched ? `${figure.name} (matched)` : figure.name,
+      );
+    } else {
+      refs.root.setAttribute('aria-label', refs.closedLabel);
+    }
 
     // Do not overwrite an active visual mismatch close animation prematurely
     const isClosingMismatch =
@@ -579,9 +600,6 @@ export class Css3DRenderer implements GameRenderer {
       if (!refs) {
         continue;
       }
-      refs.root.classList.remove('is-match-pulse');
-      // Force reflow so rapid consecutive pulses replay cleanly
-      void refs.root.offsetWidth;
       refs.root.classList.add('is-match-pulse');
     }
   }
@@ -592,6 +610,7 @@ export class Css3DRenderer implements GameRenderer {
     closeDurationMs: number,
   ): void {
     this.clearMismatchState();
+    this.activeMismatchIds = cardIds;
 
     for (const id of cardIds) {
       this.cardRefs.get(id)?.root.classList.add('is-mismatch');
@@ -600,13 +619,16 @@ export class Css3DRenderer implements GameRenderer {
     this.mismatchPreviewTimer = setTimeout(() => {
       this.mismatchPreviewTimer = null;
       this.mismatchClosingIds = cardIds;
+      const hideDelayMs = Math.round(closeDurationMs / 2);
 
       for (const id of cardIds) {
         const refs = this.cardRefs.get(id);
         if (!refs) {
           continue;
         }
+        refs.root.classList.add('is-mismatch-closing');
         refs.inner.style.transitionDuration = `${String(closeDurationMs)}ms`;
+        refs.figure.style.transitionDelay = `${String(hideDelayMs)}ms`;
         refs.root.classList.remove('is-open');
       }
     }, Math.max(0, previewMs));
@@ -618,34 +640,64 @@ export class Css3DRenderer implements GameRenderer {
       this.mismatchPreviewTimer = null;
     }
 
+    const idsToClear = this.activeMismatchIds ?? this.mismatchClosingIds;
+    this.activeMismatchIds = null;
     this.mismatchClosingIds = null;
 
-    for (const refs of this.cardRefs.values()) {
-      refs.root.classList.remove('is-mismatch');
-      refs.inner.style.transitionDuration = '';
+    if (idsToClear) {
+      for (const id of idsToClear) {
+        const refs = this.cardRefs.get(id);
+        if (!refs) {
+          continue;
+        }
+        refs.root.classList.remove('is-mismatch');
+        refs.root.classList.remove('is-mismatch-closing');
+        refs.inner.style.transitionDuration = '';
+        refs.figure.style.transitionDelay = '';
+      }
     }
   }
 
-  private animateRotationTo(targetQuat: Quaternion): void {
+  private animateRotationTo(targetQuat: Quaternion, direction?: Direction): void {
     this.cancelRotationAnimation();
 
+    const alignedTarget = alignTargetQuaternionForDirection(
+      this.currentQuat,
+      targetQuat,
+      direction,
+    );
+
+    const canAnimate =
+      !prefersReducedMotion() &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function';
+
+    if (!canAnimate) {
+      this.currentQuat = alignedTarget;
+      this.applyPivotTransform(this.currentQuat);
+      this.applyCameraDepth(0);
+      return;
+    }
+
     this.animFromQuat = this.currentQuat;
-    this.animToQuat = targetQuat;
+    this.animToQuat = alignedTarget;
     this.animStartMs = null;
+    this.animStartPullPx = this.currentPullPx;
 
     const step = (timestamp: number): void => {
       if (this.animStartMs === null) {
         this.animStartMs = timestamp;
       }
-      const rawT = Math.min(1, (timestamp - this.animStartMs) / CUBE_ROTATION_DURATION_MS);
+      const rawT = Math.min(1, Math.max(0, (timestamp - this.animStartMs) / CUBE_ROTATION_DURATION_MS));
       const easedT = easeOutCubic(rawT);
 
       this.currentQuat = slerpQuaternion(this.animFromQuat, this.animToQuat, easedT);
       this.applyPivotTransform(this.currentQuat);
 
-      // Subtle depth pullback mid-turn so rotating cube corners never clip
-      const pull = Math.sin(Math.PI * rawT) * Math.round(this.cubeSizePx * 0.14);
-      this.applyCameraDepth(pull);
+      // Blend from any previous mid-turn pullback to avoid depth pops on rapid turns
+      const wavePull = Math.sin(Math.PI * rawT) * Math.round(this.cubeSizePx * 0.14);
+      const residualPull = this.animStartPullPx * (1 - rawT);
+      this.applyCameraDepth(Math.max(wavePull, residualPull));
 
       if (rawT < 1) {
         this.rafHandle = window.requestAnimationFrame(step);
@@ -661,10 +713,14 @@ export class Css3DRenderer implements GameRenderer {
   }
 
   private cancelRotationAnimation(): void {
-    if (this.rafHandle !== null) {
+    if (
+      this.rafHandle !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.cancelAnimationFrame === 'function'
+    ) {
       window.cancelAnimationFrame(this.rafHandle);
-      this.rafHandle = null;
     }
+    this.rafHandle = null;
     this.animStartMs = null;
   }
 
@@ -675,6 +731,7 @@ export class Css3DRenderer implements GameRenderer {
   }
 
   private applyCameraDepth(extraPullPx: number): void {
+    this.currentPullPx = extraPullPx;
     if (this.cameraEl) {
       const baseZ = -(this.cubeSizePx / 2 + extraPullPx);
       this.cameraEl.style.transform = `translateZ(${baseZ.toFixed(2)}px)`;
@@ -688,22 +745,37 @@ export class Css3DRenderer implements GameRenderer {
     if (!this.tiltEl) {
       return;
     }
+    if (prefersReducedMotion()) {
+      this.tiltEl.style.transform = 'rotateX(0.00deg) rotateY(0.00deg)';
+      return;
+    }
     const { rotateX, rotateY } = computeFocusTilt(
       snapshot.focusScreenRow,
       snapshot.focusScreenCol,
       snapshot.gridSize,
-      FOCUS_TILT_MAX_DEG,
+      this.focusTiltMaxDeg,
     );
     this.tiltEl.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
   }
 
   private attachStageGestureListeners(container: HTMLElement): void {
     const onTouchStart = (event: TouchEvent): void => {
-      const touch = event.touches?.[0];
+      if (isInsideRotateButton(event.target)) {
+        return;
+      }
+      const touches = event.touches;
+      if (!touches || touches.length !== 1) {
+        // Multi-touch gesture -> cancel single-finger swipe tracking
+        this.activeTouchId = null;
+        this.touchStartPoint = null;
+        return;
+      }
+      const touch = touches[0];
       if (!touch) {
         return;
       }
       this.lastTouchTimeMs = Date.now();
+      this.activeTouchId = typeof touch.identifier === 'number' ? touch.identifier : 0;
       this.touchStartPoint = { x: touch.clientX, y: touch.clientY };
       this.callbacks.onPointerInteract?.();
     };
@@ -711,36 +783,57 @@ export class Css3DRenderer implements GameRenderer {
     const onTouchEnd = (event: TouchEvent): void => {
       this.lastTouchTimeMs = Date.now();
       const start = this.touchStartPoint;
-      this.touchStartPoint = null;
-      const touch = event.changedTouches?.[0];
-      if (!start || !touch) {
+      const expectedId = this.activeTouchId;
+      if (!start || expectedId === null) {
         return;
       }
-      const dir = classifySwipeDirection(touch.clientX - start.x, touch.clientY - start.y);
+
+      const changed = event.changedTouches;
+      if (!changed) {
+        return;
+      }
+      let matchedTouch: Touch | null = null;
+      for (let i = 0; i < changed.length; i += 1) {
+        const candidate = changed[i];
+        if (!candidate) {
+          continue;
+        }
+        const candId = typeof candidate.identifier === 'number' ? candidate.identifier : 0;
+        if (candId === expectedId) {
+          matchedTouch = candidate;
+          break;
+        }
+      }
+      if (!matchedTouch) {
+        return;
+      }
+
+      this.activeTouchId = null;
+      this.touchStartPoint = null;
+
+      const dir = classifySwipeDirection(
+        matchedTouch.clientX - start.x,
+        matchedTouch.clientY - start.y,
+      );
       if (dir) {
+        if (typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
         this.suppressClickUntilMs = Date.now() + DRAG_CLICK_SUPPRESS_MS;
         this.callbacks.onCubeRotate?.(dir);
       }
     };
 
     const onTouchCancel = (): void => {
+      this.activeTouchId = null;
       this.touchStartPoint = null;
     };
 
-    const onMouseDown = (event: MouseEvent): void => {
-      if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
-        return;
-      }
-      if (typeof event.button === 'number' && event.button !== 0) {
-        return;
-      }
-      this.mouseStartPoint = { x: event.clientX, y: event.clientY };
-      this.callbacks.onPointerInteract?.();
-    };
-
-    const onMouseUp = (event: MouseEvent): void => {
+    const finishMouseDrag = (event: MouseEvent): void => {
       const start = this.mouseStartPoint;
       this.mouseStartPoint = null;
+      this.detachWindowMouseUp?.();
+      this.detachWindowMouseUp = null;
       if (!start) {
         return;
       }
@@ -751,24 +844,43 @@ export class Css3DRenderer implements GameRenderer {
       }
     };
 
-    const onMouseLeave = (): void => {
-      this.mouseStartPoint = null;
+    const onMouseDown = (event: MouseEvent): void => {
+      if (Date.now() - this.lastTouchTimeMs < TOUCH_MOUSE_GUARD_MS) {
+        return;
+      }
+      if (isInsideRotateButton(event.target)) {
+        return;
+      }
+      if (typeof event.button === 'number' && event.button !== 0) {
+        return;
+      }
+      this.mouseStartPoint = { x: event.clientX, y: event.clientY };
+      this.callbacks.onPointerInteract?.();
+
+      if (
+        !this.detachWindowMouseUp &&
+        typeof window !== 'undefined' &&
+        typeof window.addEventListener === 'function'
+      ) {
+        window.addEventListener('mouseup', finishMouseDrag);
+        this.detachWindowMouseUp = () => {
+          window.removeEventListener('mouseup', finishMouseDrag);
+        };
+      }
     };
 
     container.addEventListener('touchstart', onTouchStart);
     container.addEventListener('touchend', onTouchEnd);
     container.addEventListener('touchcancel', onTouchCancel);
     container.addEventListener('mousedown', onMouseDown);
-    container.addEventListener('mouseup', onMouseUp);
-    container.addEventListener('mouseleave', onMouseLeave);
+    container.addEventListener('mouseup', finishMouseDrag);
 
     this.detachStageListeners = () => {
       container.removeEventListener('touchstart', onTouchStart);
       container.removeEventListener('touchend', onTouchEnd);
       container.removeEventListener('touchcancel', onTouchCancel);
       container.removeEventListener('mousedown', onMouseDown);
-      container.removeEventListener('mouseup', onMouseUp);
-      container.removeEventListener('mouseleave', onMouseLeave);
+      container.removeEventListener('mouseup', finishMouseDrag);
     };
   }
 }

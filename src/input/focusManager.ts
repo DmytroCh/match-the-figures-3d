@@ -46,6 +46,7 @@ export interface UiStateSnapshot {
   readonly mode: UiMode;
   readonly focusedStartDifficulty: DifficultyId;
   readonly focusedMenuItem: MenuItemId;
+  readonly pendingMenuDifficulty: DifficultyId | null;
   readonly focusedGalleryIndex: number;
   readonly galleryFocusOnBack: boolean;
   readonly focusedExitItem: ConfirmExitItemId;
@@ -96,7 +97,9 @@ export class FocusManager {
 
   private mode: UiMode;
   private galleryReturnMode: 'start' | 'menu' = 'menu';
-  private exitReturnMode: 'start' | 'menu' = 'menu';
+  private exitReturnMode: Exclude<UiMode, 'confirm_exit'> = 'menu';
+  private galleryColumns: number = GALLERY_COLUMNS;
+  private pendingMenuDifficulty: DifficultyId | null = null;
   private startDifficultyIndex: number;
   private menuIndex = 0;
   private galleryIndex = 0;
@@ -123,6 +126,7 @@ export class FocusManager {
       mode: this.mode,
       focusedStartDifficulty: DIFFICULTY_ORDER[this.startDifficultyIndex] ?? 'easy',
       focusedMenuItem: MENU_ITEMS[this.menuIndex] ?? 'resume',
+      pendingMenuDifficulty: this.pendingMenuDifficulty,
       focusedGalleryIndex: this.galleryIndex,
       galleryFocusOnBack: this.galleryFocusOnBack,
       focusedExitItem: CONFIRM_EXIT_ITEMS[this.exitIndex] ?? 'cancel',
@@ -130,6 +134,13 @@ export class FocusManager {
       difficulty: this.engine.getDifficulty(),
       soundEnabled: this.soundEnabled,
     };
+  }
+
+  public setGalleryColumns(columns: number): void {
+    if (!Number.isFinite(columns)) {
+      return;
+    }
+    this.galleryColumns = Math.max(1, Math.floor(columns));
   }
 
   public subscribe(listener: UiStateListener): () => void {
@@ -172,6 +183,7 @@ export class FocusManager {
   }
 
   public showWin(): void {
+    this.pendingMenuDifficulty = null;
     this.mode = 'won';
     this.winIndex = 0;
     this.emit();
@@ -198,6 +210,7 @@ export class FocusManager {
     }
 
     const current = this.engine.getDifficulty();
+    this.pendingMenuDifficulty = null;
     this.mode = 'playing';
 
     if (chosen !== current) {
@@ -215,6 +228,7 @@ export class FocusManager {
       return;
     }
     this.engine.pause();
+    this.pendingMenuDifficulty = null;
     this.mode = 'menu';
     this.menuIndex = 0;
     this.emit();
@@ -229,6 +243,7 @@ export class FocusManager {
     ) {
       return;
     }
+    this.pendingMenuDifficulty = null;
     if (this.engine.getPhase() === 'won') {
       this.mode = 'won';
     } else {
@@ -268,11 +283,16 @@ export class FocusManager {
     this.emit();
   }
 
-  public openConfirmExit(returnTo?: 'start' | 'menu'): void {
-    if (this.mode === 'playing') {
+  public openConfirmExit(returnTo?: Exclude<UiMode, 'confirm_exit'>): void {
+    const prevMode = this.mode;
+    if (prevMode === 'playing') {
       this.engine.pause();
     }
-    this.exitReturnMode = returnTo ?? (this.mode === 'start' ? 'start' : 'menu');
+    if (returnTo !== undefined) {
+      this.exitReturnMode = returnTo;
+    } else if (prevMode !== 'confirm_exit') {
+      this.exitReturnMode = prevMode;
+    }
     this.mode = 'confirm_exit';
     this.exitIndex = 0; // Default to Cancel for safety
     this.emit();
@@ -469,13 +489,18 @@ export class FocusManager {
         this.closeMenu();
         break;
       case 'restart':
+        this.pendingMenuDifficulty = null;
         this.mode = 'playing';
         this.engine.restart();
         this.callbacks.onUiSound?.('confirm');
         this.emit();
         break;
       case 'difficulty':
-        this.cycleDifficulty(1);
+        if (this.pendingMenuDifficulty !== null) {
+          this.applyMenuDifficulty(this.pendingMenuDifficulty);
+        } else {
+          this.cycleDifficulty(1);
+        }
         break;
       case 'sound':
         this.toggleSound();
@@ -514,6 +539,7 @@ export class FocusManager {
     }
 
     const lastIndex = TOTAL_UNIQUE_FIGURES - 1;
+    const cols = this.galleryColumns;
     let next = this.galleryIndex;
 
     switch (action) {
@@ -524,16 +550,16 @@ export class FocusManager {
         next = Math.min(lastIndex, this.galleryIndex + 1);
         break;
       case 'move_up':
-        if (this.galleryIndex < GALLERY_COLUMNS) {
+        if (this.galleryIndex < cols) {
           this.galleryFocusOnBack = true;
           this.callbacks.onUiSound?.('move');
           this.emit();
           return;
         }
-        next = this.galleryIndex - GALLERY_COLUMNS;
+        next = this.galleryIndex - cols;
         break;
       case 'move_down':
-        next = Math.min(lastIndex, this.galleryIndex + GALLERY_COLUMNS);
+        next = Math.min(lastIndex, this.galleryIndex + cols);
         break;
       case 'confirm':
         return;
@@ -555,11 +581,18 @@ export class FocusManager {
     }
   }
 
+  private cancelConfirmExit(): void {
+    this.mode = this.exitReturnMode;
+    if (this.mode === 'playing') {
+      this.engine.resume();
+    }
+    this.emit();
+  }
+
   private handleConfirmExitAction(action: RemoteAction): void {
     switch (action) {
       case 'back':
-        this.mode = this.exitReturnMode;
-        this.emit();
+        this.cancelConfirmExit();
         break;
       case 'move_left':
       case 'move_up':
@@ -583,8 +616,7 @@ export class FocusManager {
     const focused = CONFIRM_EXIT_ITEMS[this.exitIndex] ?? 'cancel';
     this.callbacks.onUiSound?.('confirm');
     if (focused === 'cancel') {
-      this.mode = this.exitReturnMode;
-      this.emit();
+      this.cancelConfirmExit();
     } else {
       this.callbacks.onExitConfirmed?.();
     }
@@ -593,6 +625,7 @@ export class FocusManager {
   private handleWonAction(action: RemoteAction): void {
     switch (action) {
       case 'back':
+        this.pendingMenuDifficulty = null;
         this.mode = 'menu';
         this.menuIndex = 0;
         this.emit();
@@ -619,27 +652,36 @@ export class FocusManager {
     const focused = WIN_MODAL_ITEMS[this.winIndex] ?? 'play_again';
     this.callbacks.onUiSound?.('confirm');
     if (focused === 'play_again') {
+      this.pendingMenuDifficulty = null;
       this.mode = 'playing';
       this.engine.restart();
       this.emit();
     } else {
+      this.pendingMenuDifficulty = null;
       this.mode = 'menu';
       this.menuIndex = 0;
       this.emit();
     }
   }
 
-  private cycleDifficulty(delta: number): void {
-    const current = this.engine.getDifficulty();
-    const currentIdx = DIFFICULTY_ORDER.indexOf(current);
-    const nextIdx = wrapIndex(
-      currentIdx === -1 ? 0 : currentIdx,
-      delta,
-      DIFFICULTY_ORDER.length,
+  private hasActiveRoundProgress(): boolean {
+    const snap = this.engine.getSnapshot();
+    if (snap.phase === 'won') {
+      return false;
+    }
+    return (
+      snap.moves > 0 ||
+      snap.foundPairs > 0 ||
+      snap.cards.some((card) => card.visibility !== 'closed')
     );
-    const nextDifficulty = DIFFICULTY_ORDER[nextIdx] ?? 'easy';
-    this.startDifficultyIndex = nextIdx;
+  }
 
+  private applyMenuDifficulty(nextDifficulty: DifficultyId): void {
+    const nextIdx = DIFFICULTY_ORDER.indexOf(nextDifficulty);
+    if (nextIdx !== -1) {
+      this.startDifficultyIndex = nextIdx;
+    }
+    this.pendingMenuDifficulty = null;
     this.engine.setDifficulty(nextDifficulty);
     // Stay inside menu so user can inspect the newly selected difficulty or press Resume/Back
     this.engine.pause();
@@ -647,6 +689,24 @@ export class FocusManager {
     this.callbacks.onDifficultyChange?.(nextDifficulty);
     this.callbacks.onUiSound?.('confirm');
     this.emit();
+  }
+
+  private cycleDifficulty(delta: number): void {
+    const current = this.engine.getDifficulty();
+    const base = this.pendingMenuDifficulty ?? current;
+    const baseIdx = DIFFICULTY_ORDER.indexOf(base);
+    const nextIdx = wrapIndex(baseIdx === -1 ? 0 : baseIdx, delta, DIFFICULTY_ORDER.length);
+    const nextDifficulty = DIFFICULTY_ORDER[nextIdx] ?? 'easy';
+
+    // Protect an in-progress round from accidental destruction by staging until OK confirms
+    if (this.hasActiveRoundProgress()) {
+      this.pendingMenuDifficulty = nextDifficulty === current ? null : nextDifficulty;
+      this.callbacks.onUiSound?.('move');
+      this.emit();
+      return;
+    }
+
+    this.applyMenuDifficulty(nextDifficulty);
   }
 
   public toggleSound(): void {
@@ -657,7 +717,7 @@ export class FocusManager {
 
   private emit(): void {
     const state = this.getState();
-    for (const listener of this.listeners) {
+    for (const listener of Array.from(this.listeners)) {
       listener(state);
     }
   }

@@ -22,10 +22,22 @@ class TrackingScheduler implements TimerScheduler {
   }
 }
 
+function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
 describe('Restart & Memory Leak Stability', () => {
   it('maintains zero dangling timers and valid decks across 25 consecutive restarts and difficulty swaps', () => {
     const scheduler = new TrackingScheduler();
-    const engine = new GameEngine({ difficulty: 'easy', scheduler });
+    const engine = new GameEngine({
+      difficulty: 'easy',
+      rng: createSeededRng(2026),
+      scheduler,
+    });
 
     let eventCount = 0;
     const unsub = engine.subscribe(() => {

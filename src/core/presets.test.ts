@@ -38,4 +38,18 @@ describe('Difficulty Presets', () => {
     expect(getDifficultyPreset('expert').totalCards).toBe(150);
     expect(getDifficultyPreset('expert').totalPairs).toBe(TOTAL_UNIQUE_FIGURES);
   });
+
+  it('throws RangeError for unknown or prototype-key runtime difficulty IDs', () => {
+    expect(() => getDifficultyPreset('invalid' as never)).toThrow(RangeError);
+    expect(() => getDifficultyPreset('toString' as never)).toThrow(RangeError);
+    expect(() => getDifficultyPreset('__proto__' as never)).toThrow(RangeError);
+  });
+
+  it('freezes preset definitions and order to prevent runtime mutation', () => {
+    expect(Object.isFrozen(DIFFICULTY_ORDER)).toBe(true);
+    expect(Object.isFrozen(DIFFICULTY_PRESETS)).toBe(true);
+    for (const id of DIFFICULTY_ORDER) {
+      expect(Object.isFrozen(DIFFICULTY_PRESETS[id])).toBe(true);
+    }
+  });
 });

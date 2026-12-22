@@ -7,7 +7,9 @@ export interface AudioParamLike {
 export interface OscillatorNodeLike {
   type: OscillatorType;
   readonly frequency: AudioParamLike;
+  onended?: (() => void) | null;
   connect(destination: unknown): void;
+  disconnect?: () => void;
   start(when?: number): void;
   stop(when?: number): void;
 }
@@ -15,6 +17,7 @@ export interface OscillatorNodeLike {
 export interface GainNodeLike {
   readonly gain: AudioParamLike;
   connect(destination: unknown): void;
+  disconnect?: () => void;
 }
 
 export interface AudioContextLike {
@@ -61,6 +64,10 @@ function ignoreRejection(result: Promise<void> | void): void {
   }
 }
 
+function needsResume(state: string): boolean {
+  return state === 'suspended' || state === 'interrupted';
+}
+
 const MASTER_VOLUME = 0.18;
 
 /**
@@ -70,6 +77,7 @@ const MASTER_VOLUME = 0.18;
 export class SoundEngine {
   private readonly createContext: AudioContextFactory;
   private ctx: AudioContextLike | null = null;
+  private unavailable = false;
   private enabled: boolean;
   private matchStreak = 0;
 
@@ -87,14 +95,15 @@ export class SoundEngine {
   }
 
   /**
-   * Unlocks / resumes AudioContext on the first TV remote or pointer gesture.
+   * Unlocks / resumes AudioContext on a genuine user activation gesture
+   * (keydown, click, mousedown, touchstart — never passive hover).
    */
   public unlock(): void {
     if (!this.enabled) {
       return;
     }
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    if (ctx && needsResume(ctx.state) && typeof ctx.resume === 'function') {
       try {
         ignoreRejection(ctx.resume());
       } catch {
@@ -223,8 +232,16 @@ export class SoundEngine {
   }
 
   private ensureContext(): AudioContextLike | null {
+    if (this.unavailable) {
+      return null;
+    }
     if (!this.ctx) {
-      this.ctx = this.createContext();
+      const created = this.createContext();
+      if (!created) {
+        this.unavailable = true;
+        return null;
+      }
+      this.ctx = created;
     }
     return this.ctx;
   }
@@ -237,19 +254,12 @@ export class SoundEngine {
     readonly volume: number;
     readonly delaySec?: number;
   }): void {
-    if (!this.enabled) {
-      return;
-    }
-    const ctx = this.ensureContext();
-    if (!ctx) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') {
       return;
     }
 
+    const ctx = this.ctx;
     try {
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        ignoreRejection(ctx.resume());
-      }
-
       const startTime = ctx.currentTime + (spec.delaySec ?? 0);
       const endTime = startTime + spec.durationSec;
 
@@ -273,6 +283,15 @@ export class SoundEngine {
 
       osc.connect(gain);
       gain.connect(ctx.destination);
+
+      osc.onended = () => {
+        try {
+          osc.disconnect?.();
+          gain.disconnect?.();
+        } catch {
+          // Ignore already-disconnected nodes on legacy Blink
+        }
+      };
 
       osc.start(startTime);
       osc.stop(endTime + 0.01);

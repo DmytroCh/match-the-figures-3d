@@ -13,49 +13,41 @@ export const CUBE_FACE_COUNT = 6 as const;
 export const TOTAL_UNIQUE_FIGURES = 75 as const;
 export const DEFAULT_DIFFICULTY: DifficultyId = 'easy';
 
-export const DIFFICULTY_PRESETS: Readonly<Record<DifficultyId, DifficultyPreset>> = {
-  easy: {
-    id: 'easy',
-    label: 'Easy (2×2)',
-    gridSize: 2,
+function createPreset(
+  id: DifficultyId,
+  label: string,
+  gridSize: number,
+): DifficultyPreset {
+  const totalCards = CUBE_FACE_COUNT * gridSize * gridSize;
+  return Object.freeze({
+    id,
+    label,
+    gridSize,
     faceCount: CUBE_FACE_COUNT,
-    totalCards: 24,
-    totalPairs: 12,
-  },
-  medium: {
-    id: 'medium',
-    label: 'Medium (3×3)',
-    gridSize: 3,
-    faceCount: CUBE_FACE_COUNT,
-    totalCards: 54,
-    totalPairs: 27,
-  },
-  hard: {
-    id: 'hard',
-    label: 'Hard (4×4)',
-    gridSize: 4,
-    faceCount: CUBE_FACE_COUNT,
-    totalCards: 96,
-    totalPairs: 48,
-  },
-  // Storage key stays 'expert' for backwards compatibility; shown as 'Very Hard' in UI
-  expert: {
-    id: 'expert',
-    label: 'Very Hard (5×5)',
-    gridSize: 5,
-    faceCount: CUBE_FACE_COUNT,
-    totalCards: 150,
-    totalPairs: 75,
-  },
-};
+    totalCards,
+    totalPairs: totalCards / 2,
+  });
+}
 
-export const DIFFICULTY_ORDER: readonly DifficultyId[] = [
+export const DIFFICULTY_PRESETS: Readonly<Record<DifficultyId, DifficultyPreset>> =
+  Object.freeze({
+    easy: createPreset('easy', 'Easy (2×2)', 2),
+    medium: createPreset('medium', 'Medium (3×3)', 3),
+    hard: createPreset('hard', 'Hard (4×4)', 4),
+    // Storage key stays 'expert' for backwards compatibility; shown as 'Very Hard' in UI
+    expert: createPreset('expert', 'Very Hard (5×5)', 5),
+  });
+
+export const DIFFICULTY_ORDER: readonly DifficultyId[] = Object.freeze([
   'easy',
   'medium',
   'hard',
   'expert',
-];
+]);
 
 export function getDifficultyPreset(id: DifficultyId): DifficultyPreset {
+  if (!Object.prototype.hasOwnProperty.call(DIFFICULTY_PRESETS, id)) {
+    throw new RangeError(`Unknown difficulty preset: ${String(id)}`);
+  }
   return DIFFICULTY_PRESETS[id];
 }

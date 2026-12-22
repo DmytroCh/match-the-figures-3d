@@ -2,288 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootstrapGame } from '../main';
 import { GameEngine } from '../core/gameEngine';
 import { FocusManager } from '../input/focusManager';
+import {
+  type FakeElement,
+  findAll,
+  installFakeBrowserEnv,
+} from '../test-utils/fakeDom';
 import { SUPPORT_BADGE_SRC, SUPPORT_QR_SRC } from './hud';
 import { SUPPORT_EMAIL, TvModals } from './modals';
 
-class FakeClassList {
-  private readonly classes = new Set<string>();
-
-  public setFromString(value: string): void {
-    this.classes.clear();
-    for (const token of value.split(/\s+/)) {
-      if (token) {
-        this.classes.add(token);
-      }
-    }
-  }
-
-  public toString(): string {
-    return Array.from(this.classes).join(' ');
-  }
-
-  public add(...tokens: string[]): void {
-    for (const token of tokens) {
-      this.classes.add(token);
-    }
-  }
-
-  public remove(...tokens: string[]): void {
-    for (const token of tokens) {
-      this.classes.delete(token);
-    }
-  }
-
-  public toggle(token: string, force?: boolean): boolean {
-    if (force === true) {
-      this.classes.add(token);
-      return true;
-    }
-    if (force === false) {
-      this.classes.delete(token);
-      return false;
-    }
-    if (this.classes.has(token)) {
-      this.classes.delete(token);
-      return false;
-    }
-    this.classes.add(token);
-    return true;
-  }
-
-  public contains(token: string): boolean {
-    return this.classes.has(token);
-  }
-}
-
-class FakeElement {
-  public readonly tagName: string;
-  public readonly classList = new FakeClassList();
-  public readonly style: Record<string, string> = {};
-  public readonly children: FakeElement[] = [];
-  public parentElement: FakeElement | null = null;
-  public textContent = '';
-  public type = '';
-  public offsetWidth = 100;
-  public offsetTop = 0;
-  public offsetHeight = 100;
-  public clientWidth = 1280;
-  public clientHeight = 720;
-  public scrollTop = 0;
-
-  private readonly attrs = new Map<string, string>();
-  private readonly listeners = new Map<string, Array<(event?: unknown) => void>>();
-  private rawHtml = '';
-
-  public constructor(tagName: string) {
-    this.tagName = tagName.toUpperCase();
-  }
-
-  public get className(): string {
-    return this.classList.toString();
-  }
-
-  public set className(value: string) {
-    this.classList.setFromString(value);
-  }
-
-  public get innerHTML(): string {
-    return this.rawHtml;
-  }
-
-  public set innerHTML(value: string) {
-    this.rawHtml = value;
-    this.children.length = 0;
-  }
-
-  public appendChild(child: FakeElement): FakeElement {
-    child.parentElement = this;
-    this.children.push(child);
-    return child;
-  }
-
-  public setAttribute(name: string, value: string): void {
-    this.attrs.set(name, value);
-  }
-
-  public getAttribute(name: string): string | null {
-    return this.attrs.get(name) ?? null;
-  }
-
-  public addEventListener(event: string, listener: (event?: unknown) => void): void {
-    const list = this.listeners.get(event) ?? [];
-    list.push(listener);
-    this.listeners.set(event, list);
-  }
-
-  public removeEventListener(event: string, listener: (event?: unknown) => void): void {
-    const list = this.listeners.get(event);
-    if (!list) {
-      return;
-    }
-    const idx = list.indexOf(listener);
-    if (idx !== -1) {
-      list.splice(idx, 1);
-    }
-  }
-
-  public trigger(event: string, payload?: unknown): void {
-    const list = this.listeners.get(event);
-    if (!list) {
-      return;
-    }
-    for (const listener of [...list]) {
-      listener(payload);
-    }
-  }
-}
-
-function findAll(
-  root: FakeElement,
-  predicate: (el: FakeElement) => boolean,
-): FakeElement[] {
-  const results: FakeElement[] = [];
-  const visit = (node: FakeElement): void => {
-    if (predicate(node)) {
-      results.push(node);
-    }
-    for (const child of node.children) {
-      visit(child);
-    }
-  };
-  visit(root);
-  return results;
-}
-
-interface TestDomEnv {
-  readonly root: FakeElement;
-  readonly startedOscillators: number[];
-  readonly dispatchKeyDown: (event: { key?: string; keyCode?: number }) => void;
-  readonly dispatchResize: () => void;
-}
-
-function installFakeBrowserEnv(): TestDomEnv {
-  const keyListeners = new Set<(event: KeyboardEvent) => void>();
-  const resizeListeners = new Set<() => void>();
-  const storageMap = new Map<string, string>();
-  const startedOscillators: number[] = [];
-
-  class FakeAudioContext {
-    public readonly currentTime = 0;
-    public readonly state = 'running';
-    public readonly destination = {};
-
-    public createOscillator(): {
-      type: string;
-      frequency: {
-        setValueAtTime: (val: number) => void;
-        exponentialRampToValueAtTime: () => void;
-        linearRampToValueAtTime: () => void;
-      };
-      connect: () => void;
-      start: () => void;
-      stop: () => void;
-    } {
-      return {
-        type: 'sine',
-        frequency: {
-          setValueAtTime: (val: number) => {
-            startedOscillators.push(val);
-          },
-          exponentialRampToValueAtTime: () => undefined,
-          linearRampToValueAtTime: () => undefined,
-        },
-        connect: () => undefined,
-        start: () => undefined,
-        stop: () => undefined,
-      };
-    }
-
-    public createGain(): {
-      gain: {
-        setValueAtTime: () => void;
-        exponentialRampToValueAtTime: () => void;
-        linearRampToValueAtTime: () => void;
-      };
-      connect: () => void;
-    } {
-      return {
-        gain: {
-          setValueAtTime: () => undefined,
-          exponentialRampToValueAtTime: () => undefined,
-          linearRampToValueAtTime: () => undefined,
-        },
-        connect: () => undefined,
-      };
-    }
-
-    public resume(): Promise<void> {
-      return Promise.resolve();
-    }
-
-    public close(): Promise<void> {
-      return Promise.resolve();
-    }
-  }
-
-  const fakeDocument = {
-    createElement: (tag: string): FakeElement => new FakeElement(tag),
-    getElementById: (): null => null,
-  };
-
-  const fakeWindow = {
-    location: { search: '' },
-    localStorage: {
-      getItem: (key: string): string | null => storageMap.get(key) ?? null,
-      setItem: (key: string, value: string): void => {
-        storageMap.set(key, value);
-      },
-    },
-    AudioContext: FakeAudioContext,
-    addEventListener: (type: string, listener: (event: KeyboardEvent) => void): void => {
-      if (type === 'keydown') {
-        keyListeners.add(listener);
-      } else if (type === 'resize') {
-        resizeListeners.add(listener as unknown as () => void);
-      }
-    },
-    removeEventListener: (
-      type: string,
-      listener: (event: KeyboardEvent) => void,
-    ): void => {
-      if (type === 'keydown') {
-        keyListeners.delete(listener);
-      } else if (type === 'resize') {
-        resizeListeners.delete(listener as unknown as () => void);
-      }
-    },
-    setInterval: (): number => 1,
-    clearInterval: (): void => undefined,
-    requestAnimationFrame: (): number => 1,
-    cancelAnimationFrame: (): void => undefined,
-    close: vi.fn(),
-  };
-
-  vi.stubGlobal('document', fakeDocument);
-  vi.stubGlobal('window', fakeWindow);
-
-  const root = new FakeElement('div');
-  return {
-    root,
-    startedOscillators,
-    dispatchKeyDown: (event) => {
-      for (const listener of keyListeners) {
-        listener(event as unknown as KeyboardEvent);
-      }
-    },
-    dispatchResize: () => {
-      for (const listener of resizeListeners) {
-        listener();
-      }
-    },
-  };
-}
-
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -571,13 +299,13 @@ describe('App DOM & Wiring Integration', () => {
     bottomCard.trigger('click');
     expect(bottomCard.classList.contains('is-open')).toBe(false);
 
-    // Synthetic mouseenter immediately after touch is ignored (prevents double hover+flip sound)
+    // Synthetic mouseover immediately after touch is ignored (prevents double hover+flip sound)
     const otherBottomCard = findAll(
       env.root,
       (el) => el.getAttribute('data-card-id') === 'bottom-1-1',
     )[0]!;
     env.startedOscillators.length = 0;
-    otherBottomCard.trigger('mouseenter');
+    otherBottomCard.trigger('mouseover');
     expect(env.startedOscillators).toHaveLength(0);
 
     cleanup();
@@ -681,5 +409,198 @@ describe('App DOM & Wiring Integration', () => {
     expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
 
     cleanup();
+  });
+
+  it('auto-pauses on document visibilitychange, injects zero third-party scripts, and cleans up all listeners/DOM on dispose()', () => {
+    const env = installFakeBrowserEnv();
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+
+    // Strictly offline: zero third-party scripts injected into document.head
+    expect(env.doc.head.children).toHaveLength(0);
+
+    // Start playing
+    env.dispatchKeyDown({ key: 'Enter' });
+    const scrim = findAll(env.root, (el) => el.classList.contains('modal-scrim'))[0]!;
+    expect(scrim.getAttribute('aria-hidden')).toBe('true');
+
+    // Switching tabs / backgrounding TV app auto-pauses into Game Menu
+    env.doc.hidden = true;
+    env.doc.dispatchEvent('visibilitychange');
+    expect(scrim.classList.contains('is-visible')).toBe(true);
+    expect(scrim.getAttribute('aria-hidden')).toBe('false');
+    expect(scrim.getAttribute('aria-labelledby')).toBeTruthy();
+
+    // Document-level Tab trap prevents focus from escaping while modal is open (even when activeElement is body/null)
+    const tabPrevent = vi.fn();
+    env.doc.dispatchEvent('keydown', { key: 'Tab', preventDefault: tabPrevent });
+    expect(tabPrevent).toHaveBeenCalledTimes(1);
+
+    // Closing Menu resumes; Tab is no longer trapped and bfcache pagehide does not throw
+    env.doc.hidden = false;
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(scrim.getAttribute('aria-hidden')).toBe('true');
+    const tabAfterClose = vi.fn();
+    env.doc.dispatchEvent('keydown', { key: 'Tab', preventDefault: tabAfterClose });
+    expect(tabAfterClose).not.toHaveBeenCalled();
+    env.dispatchWindowEvent('pagehide', { persisted: true });
+
+    // Sound badge is a semantic <button> with aria-pressed
+    const soundBadge = findAll(env.root, (el) =>
+      el.classList.contains('hud-badge--sound'),
+    )[0]!;
+    expect(soundBadge.tagName).toBe('BUTTON');
+    expect(soundBadge.getAttribute('aria-pressed')).toBe('true');
+
+    // Full teardown removes all listeners and clears mounted root shell
+    cleanup();
+    expect(env.getWindowListenerCount()).toBe(0);
+    expect(env.doc.getListenerCount()).toBe(0);
+    expect(env.root.children).toHaveLength(0);
+    expect(env.root.classList.contains('is-touch-device')).toBe(false);
+  });
+
+  it('dismisses open HUD QR popover on outside click without flipping underlying card or getting blocked by rotate buttons', () => {
+    const env = installFakeBrowserEnv({ innerWidth: 370, innerHeight: 620 });
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'start');
+    env.dispatchKeyDown({ key: 'Enter' });
+
+    const stageEl = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    stageEl.clientWidth = 370;
+    stageEl.clientHeight = 620;
+    env.dispatchResize(370, 620);
+
+    const hudSupportBtn = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-btn'),
+    )[0]!;
+    const hudSupportPopover = findAll(env.root, (el) =>
+      el.classList.contains('hud-support-popover'),
+    )[0]!;
+    const frontCard = findAll(
+      env.root,
+      (el) => el.getAttribute('data-card-id') === 'front-0-0',
+    )[0]!;
+    const rightBtn = findAll(
+      env.root,
+      (el) => el.getAttribute('data-rotate-dir') === 'right',
+    )[0]!;
+
+    // Open popover, then click underlying card -> closes popover WITHOUT flipping card
+    hudSupportBtn.trigger('click');
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+    frontCard.trigger('click');
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+    expect(frontCard.classList.contains('is-open')).toBe(false);
+
+    // Open popover, then click rotate button -> closes popover WITHOUT rotating cube
+    hudSupportBtn.trigger('click');
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(true);
+    rightBtn.trigger('click');
+    expect(hudSupportPopover.classList.contains('is-open')).toBe(false);
+    expect(
+      findAll(env.root, (el) => el.classList.contains('is-active-face'))[0]?.getAttribute(
+        'data-face',
+      ),
+    ).toBe('front');
+
+    cleanup();
+  });
+
+  it('renders Contacts email as non-navigating text on Smart TVs and supports ?gallery=1 startup + zero hover audio blast', () => {
+    const env = installFakeBrowserEnv({
+      initialAudioState: 'suspended',
+      userAgent: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/537.36',
+    });
+    const cleanup = bootstrapGame(env.root as unknown as HTMLElement, 'gallery');
+
+    // Launched directly in gallery mode; passive mouseover must not queue audio tones while suspended
+    const galleryItems = findAll(env.root, (el) => el.classList.contains('gallery-item'));
+    expect(galleryItems).toHaveLength(75);
+    galleryItems[2]?.trigger('mouseover');
+    expect(env.startedOscillators).toHaveLength(0);
+
+    // Back from ?gallery=1 returns to Start Screen
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(findAll(env.root, (el) => el.classList.contains('modal-panel--start'))).toHaveLength(1);
+
+    // Enter gameplay -> Menu -> Contacts -> email is a non-navigating <span> on Tizen Smart TV
+    env.dispatchKeyDown({ key: 'Enter' });
+    env.dispatchKeyDown({ key: 'Escape' });
+    for (let i = 0; i < 5; i += 1) {
+      env.dispatchKeyDown({ key: 'ArrowDown' });
+    }
+    env.dispatchKeyDown({ key: 'Enter' });
+    const emailEl = findAll(env.root, (el) => el.classList.contains('contacts-email'))[0]!;
+    expect(emailEl.tagName).toBe('SPAN');
+    expect(emailEl.getAttribute('href')).toBeNull();
+    expect(emailEl.textContent).toBe(SUPPORT_EMAIL);
+
+    cleanup();
+  });
+
+  it('transitions Win -> Menu (Back to Summary) -> Win cleanly', () => {
+    installFakeBrowserEnv();
+    const engine = new GameEngine({ difficulty: 'easy', rng: () => 0.1 });
+    const focus = new FocusManager({ engine, initialMode: 'playing' });
+    const modals = new TvModals({
+      onSelectStartDifficulty: () => undefined,
+      onStartGame: () => undefined,
+      onSelectMenuItem: () => undefined,
+      onActivateMenuItem: () => undefined,
+      onSelectGalleryIndex: () => undefined,
+      onFocusGalleryBack: () => undefined,
+      onCloseGallery: () => undefined,
+      onCloseContacts: () => undefined,
+      onSelectExitItem: () => undefined,
+      onActivateExitItem: () => undefined,
+      onSelectWinItem: () => undefined,
+      onActivateWinItem: () => undefined,
+    });
+
+    // Solve all 12 pairs to reach won phase
+    while (engine.getPhase() !== 'won') {
+      const snap = engine.getSnapshot();
+      const first = snap.cards.find((c) => c.visibility === 'closed')!;
+      const second = snap.cards.find(
+        (c) => c.id !== first.id && c.figureId === first.figureId,
+      )!;
+      const rotateTo = (targetFace: string): void => {
+        const dirs = ['right', 'right', 'right', 'up', 'down', 'down'] as const;
+        for (const d of dirs) {
+          if (engine.getSnapshot().activeFace === targetFace) {
+            return;
+          }
+          engine.rotateCube(d);
+        }
+      };
+      rotateTo(first.face);
+      engine.openCardById(first.id);
+      rotateTo(second.face);
+      engine.openCardById(second.id);
+    }
+
+    focus.showWin();
+    // Open Menu from Victory summary -> Resume button relabels to "Back to Summary"
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('menu');
+    modals.render({
+      ui: focus.getState(),
+      snapshot: engine.getSnapshot(),
+      getBestRecord: () => null,
+      isNewBest: false,
+      exitStatusMessage: '',
+    });
+    const menuText = findAll(
+      modals.scrimEl as unknown as FakeElement,
+      (el) => el.classList.contains('modal-btn'),
+    )[0]?.children[0]?.textContent;
+    expect(menuText).toBe('Back to Summary');
+
+    // Pressing Back from Menu returns to Victory summary ('won')
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('won');
+
+    modals.destroy();
+    focus.destroy();
+    engine.destroy();
   });
 });

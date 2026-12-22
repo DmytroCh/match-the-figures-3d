@@ -2,14 +2,19 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const typeCheckedConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ['src/**/*.ts', 'vite.config.ts', 'vitest.config.ts'],
+}));
+
 export default tseslint.config(
   {
     ignores: ['dist/**', 'release/**', 'coverage/**', 'node_modules/**'],
   },
   js.configs.recommended,
-  ...tseslint.configs.recommendedTypeChecked,
+  ...typeCheckedConfigs,
   {
-    files: ['src/**/*.ts', 'vite.config.ts'],
+    files: ['src/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2020,
       globals: {
@@ -34,8 +39,20 @@ export default tseslint.config(
     },
   },
   {
+    files: ['vite.config.ts', 'vitest.config.ts'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.node,
+      },
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'eslint.config.mjs'],
-    ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       ecmaVersion: 2022,
       globals: {

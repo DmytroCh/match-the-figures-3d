@@ -1,5 +1,5 @@
 /*
- * CSS 3D 6-Walled Rubik's Memory Cube Styles
+ * CSS 3D 6-Walled Memory Cube Styles
  * Strictly Chromium 53+ safe: no CSS Grid, no flex gap, no aspect-ratio, no inset, no backdrop-filter.
  */
 
@@ -140,7 +140,6 @@
   background-color: #161920;
   border: 4px solid #303642;
   border-radius: 12px;
-  transform-style: preserve-3d;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.72);
@@ -163,9 +162,9 @@
 
 .cube-card {
   position: absolute;
+  z-index: 1;
   padding: 6px;
-  transform-style: preserve-3d;
-  transform: translateZ(2px);
+  perspective: 700px;
   cursor: pointer;
 }
 
@@ -193,6 +192,10 @@
   transform-style: preserve-3d;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   border-radius: 10px;
+}
+
+.cube-card.is-mismatch-closing .card-inner {
+  transition-timing-function: ease-in-out;
 }
 
 .cube-card.is-open .card-inner {
@@ -293,19 +296,36 @@
   opacity: var(--opacity-matched);
 }
 
-.cube-card.is-match-pulse .card-inner {
+.card-figure::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  bottom: -4px;
+  left: -4px;
+  border: 4px solid #66bb6a;
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.94);
+  pointer-events: none;
+}
+
+.cube-card.is-match-pulse .card-figure::after {
   animation: card-match-pulse 360ms ease-out;
 }
 
 @keyframes card-match-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(102, 187, 106, 0.9);
+    opacity: 0.95;
+    transform: scale(0.96);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(102, 187, 106, 0.65);
+    opacity: 0.7;
+    transform: scale(1.06);
   }
   100% {
-    box-shadow: 0 0 0 2px rgba(102, 187, 106, 0);
+    opacity: 0;
+    transform: scale(1.12);
   }
 }
 
@@ -313,4 +333,16 @@
 .cube-card.is-mismatch .card-figure {
   border-color: #ff5252;
   box-shadow: inset 0 0 14px rgba(255, 82, 82, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cube-tilt,
+  .card-inner,
+  .cube-rotate-btn {
+    transition: none;
+  }
+
+  .cube-card.is-match-pulse .card-figure::after {
+    animation: none;
+  }
 }
