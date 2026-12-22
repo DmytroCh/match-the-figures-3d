@@ -36,6 +36,15 @@ describe('resolvePlatformRelease', () => {
         refName: 'vewd-v0.2.0',
       }),
     ).toEqual({ platform: 'vewd', version: '0.2.0', source: 'tag' });
+
+    expect(
+      resolvePlatformRelease({
+        platform: 'itch',
+        eventName: 'push',
+        refType: 'tag',
+        refName: 'itch-v0.1.0-beta-1',
+      }),
+    ).toEqual({ platform: 'itch', version: '0.1.0-beta-1', source: 'tag' });
   });
 
   it('resolves manual workflow_dispatch with explicit version or pkgVersion+sha fallback', () => {
@@ -57,6 +66,18 @@ describe('resolvePlatformRelease', () => {
         eventName: 'workflow_dispatch',
         refType: 'branch',
         refName: 'main',
+        inputVersion: '0.1.0-manual-4085d4d',
+        pkgVersion: '0.1.0',
+        shortSha: '4085d4d',
+      }),
+    ).toEqual({ platform: 'itch', version: '0.1.0-manual-4085d4d', source: 'manual-input' });
+
+    expect(
+      resolvePlatformRelease({
+        platform: 'itch',
+        eventName: 'workflow_dispatch',
+        refType: 'branch',
+        refName: 'main',
         inputVersion: '',
         pkgVersion: '0.1.0',
         shortSha: '4085d4d',
@@ -69,6 +90,8 @@ describe('resolvePlatformRelease', () => {
       'itch-v',
       'itch-v0.1',
       'itch-v0.1.0..1',
+      'itch-v0.1.0--1',
+      'itch-v0.1.0-a-',
       'itch-v0.1.0-',
       'itch-v0.1.0;rm',
       'vewd-v0.1.0',

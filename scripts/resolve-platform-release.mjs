@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PLATFORM_RE = /^[a-z][a-z0-9-]*$/;
-const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
+const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
 const SHORT_SHA_RE = /^[0-9a-f]{7,40}$/i;
 const OUTPUT_KEY_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
