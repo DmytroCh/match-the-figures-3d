@@ -287,6 +287,8 @@
   border-radius: 18px;
   text-align: center;
   box-shadow: 0 22px 52px rgba(0, 0, 0, 0.72);
+  scrollbar-width: thin;
+  scrollbar-color: #4b5568 #171b22;
 }
 
 .modal-panel--wide {
@@ -871,21 +873,25 @@
   scrollbar-color: #4b5568 #171b22;
 }
 
+.modal-panel::-webkit-scrollbar,
 .gallery-scroll::-webkit-scrollbar {
   width: 10px;
 }
 
+.modal-panel::-webkit-scrollbar-track,
 .gallery-scroll::-webkit-scrollbar-track {
   background-color: #171b22;
   border-radius: 999px;
 }
 
+.modal-panel::-webkit-scrollbar-thumb,
 .gallery-scroll::-webkit-scrollbar-thumb {
   background-color: #4b5568;
   border: 2px solid #171b22;
   border-radius: 999px;
 }
 
+.modal-panel::-webkit-scrollbar-thumb:hover,
 .gallery-scroll::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-focus-accent);
 }
@@ -1306,6 +1312,458 @@
   }
 }
 
+/*
+ * Compact-height Desktop & itch.io Embeds (e.g., 1024x576, 960x540, 800x600, 1280x660):
+ * Scale down modal typography, spacing, and non-TV safe margins so every modal fits
+ * cleanly without scrollbars while leaving 720p (1280x720) & 1080p Smart TVs untouched.
+ */
+@media (min-width: 781px) and (max-height: 699px) {
+  :root {
+    --safe-zone-x: 24px;
+    --safe-zone-y: 16px;
+  }
+
+  .remote-legend {
+    padding: 7px 16px;
+  }
+
+  .legend-item {
+    margin: 2px 12px;
+    font-size: 15px;
+  }
+
+  .legend-key {
+    margin-right: 8px;
+    padding: 2px 8px;
+    font-size: 14px;
+  }
+
+  .modal-scrim {
+    padding: calc(var(--safe-zone-y) + 56px) var(--safe-zone-x) calc(var(--safe-zone-y) + 52px);
+  }
+
+  .modal-panel {
+    max-width: 460px;
+    padding: 16px 24px;
+    border-width: 2px;
+    border-radius: 16px;
+  }
+
+  .modal-panel--wide {
+    max-width: 580px;
+  }
+
+  .modal-panel--start {
+    padding: 14px 24px;
+  }
+
+  .modal-panel--start .modal-eyebrow {
+    margin-bottom: 3px;
+    font-size: 13px;
+    letter-spacing: 2px;
+  }
+
+  .modal-title {
+    margin-bottom: 8px;
+    font-size: 28px;
+  }
+
+  .modal-title--hero,
+  .modal-panel--start .modal-title--hero {
+    margin-bottom: 5px;
+    font-size: 28px;
+  }
+
+  .modal-subtitle,
+  .modal-panel--start .modal-subtitle {
+    margin-bottom: 10px;
+    font-size: 15px;
+  }
+
+  .modal-btn {
+    margin: 5px 0;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 19px;
+  }
+
+  .modal-actions--row .modal-btn {
+    margin: 0 8px;
+    min-width: 150px;
+  }
+
+  .modal-panel--start .modal-btn--preset {
+    margin: 4px 0;
+    padding: 7px 16px;
+  }
+
+  .modal-panel--start .preset-name {
+    font-size: 18px;
+  }
+
+  .modal-panel--start .preset-meta {
+    font-size: 13px;
+  }
+
+  .modal-panel--start .preset-right {
+    font-size: 15px;
+  }
+
+  .modal-panel--menu {
+    padding: 14px 24px;
+  }
+
+  .modal-panel--menu .modal-title {
+    margin-bottom: 3px;
+    font-size: 24px;
+  }
+
+  .modal-panel--menu .modal-subtitle {
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+
+  .modal-panel--menu .modal-btn {
+    margin: 2px 0;
+    padding: 6px 16px;
+    font-size: 16px;
+  }
+
+  .win-new-best {
+    margin-bottom: 8px;
+    padding: 4px 14px;
+    font-size: 15px;
+  }
+
+  .win-summary {
+    margin-bottom: 16px;
+  }
+
+  .win-stat-card {
+    padding: 10px 10px;
+  }
+
+  .win-stat-label {
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+
+  .win-stat-value {
+    font-size: 23px;
+  }
+
+  .contacts-card {
+    margin-bottom: 16px;
+    padding: 14px 16px;
+  }
+
+  .contacts-email {
+    font-size: 22px;
+  }
+
+  .modal-note {
+    margin-top: 12px;
+    font-size: 15px;
+  }
+
+  .modal-panel--gallery {
+    max-width: 1152px;
+    padding: 16px 20px;
+  }
+
+  .gallery-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  .gallery-title {
+    font-size: 24px;
+  }
+
+  .gallery-active-readout {
+    font-size: 18px;
+  }
+
+  .gallery-back-btn {
+    padding: 6px 14px;
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 861px) and (max-height: 699px) {
+  .hud-bar {
+    padding: 8px 14px;
+  }
+
+  .hud-brand {
+    font-size: 18px;
+  }
+
+  .hud-stat {
+    margin: 0 7px;
+    font-size: 16px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 8px;
+    padding: 4px 10px;
+    font-size: 15px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 860px) and (max-height: 699px) {
+  .modal-scrim {
+    padding-top: calc(var(--safe-zone-y) + 102px);
+  }
+}
+
+@media (min-width: 781px) and (max-height: 599px) {
+  :root {
+    --safe-zone-y: 12px;
+  }
+
+  .remote-legend {
+    padding: 5px 14px;
+  }
+
+  .legend-item {
+    margin: 2px 10px;
+    font-size: 14px;
+  }
+
+  .legend-key {
+    padding: 2px 7px;
+    font-size: 13px;
+  }
+
+  .modal-scrim {
+    padding: calc(var(--safe-zone-y) + 48px) var(--safe-zone-x) calc(var(--safe-zone-y) + 44px);
+  }
+
+  .modal-panel {
+    max-width: 430px;
+  }
+
+  .modal-panel--wide {
+    max-width: 540px;
+  }
+
+  .modal-panel--gallery {
+    max-width: 1152px;
+  }
+
+  .modal-actions--row .modal-btn {
+    margin: 0 7px;
+    min-width: 140px;
+  }
+
+  .gallery-svg {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+  }
+
+  .gallery-label {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 861px) and (max-height: 599px) {
+  .hud-bar {
+    padding: 6px 12px;
+  }
+
+  .hud-brand {
+    font-size: 16px;
+  }
+
+  .hud-stat {
+    margin: 0 6px;
+    font-size: 15px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    margin-left: 7px;
+    padding: 3px 9px;
+    font-size: 13px;
+  }
+
+  .hud-badge:first-child {
+    margin-left: 0;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 860px) and (max-height: 599px) {
+  .hud-bar {
+    padding: 6px 10px;
+  }
+
+  .hud-stats {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+
+  .hud-stat {
+    margin: 1px 7px;
+    font-size: 14px;
+  }
+
+  .hud-badge,
+  .hud-menu-btn {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+
+  .modal-scrim {
+    padding-top: calc(var(--safe-zone-y) + 84px);
+  }
+}
+
+@media (max-height: 599px) {
+  .modal-panel {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .modal-panel--start {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+
+  .modal-panel--start .modal-eyebrow {
+    margin-bottom: 2px;
+    font-size: 12px;
+    letter-spacing: 1.8px;
+  }
+
+  .modal-title {
+    margin-bottom: 5px;
+    font-size: 24px;
+  }
+
+  .modal-title--hero,
+  .modal-panel--start .modal-title--hero {
+    margin-bottom: 4px;
+    font-size: 25px;
+  }
+
+  .modal-subtitle,
+  .modal-panel--start .modal-subtitle {
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+
+  .modal-btn {
+    margin: 4px 0;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border-radius: 9px;
+    font-size: 17px;
+  }
+
+  .modal-panel--start .modal-btn--preset {
+    margin: 3px 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .modal-panel--start .preset-name {
+    font-size: 16px;
+  }
+
+  .modal-panel--start .preset-meta {
+    margin-top: 1px;
+    font-size: 12px;
+  }
+
+  .modal-panel--start .preset-right {
+    font-size: 14px;
+  }
+
+  .modal-panel--menu {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+
+  .modal-panel--menu .modal-title {
+    margin-bottom: 2px;
+    font-size: 21px;
+  }
+
+  .modal-panel--menu .modal-subtitle {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .modal-panel--menu .modal-btn {
+    margin: 2px 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 15px;
+  }
+
+  .win-new-best {
+    margin-bottom: 6px;
+    padding: 3px 12px;
+    font-size: 13px;
+  }
+
+  .win-summary {
+    margin-bottom: 12px;
+  }
+
+  .win-stat-card {
+    padding: 8px 8px;
+  }
+
+  .win-stat-label {
+    font-size: 13px;
+    margin-bottom: 3px;
+  }
+
+  .win-stat-value {
+    font-size: 20px;
+  }
+
+  .contacts-card {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+  }
+
+  .modal-note {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .modal-panel--gallery {
+    padding: 12px 16px;
+  }
+
+  .gallery-header {
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+  }
+
+  .gallery-title {
+    font-size: 20px;
+  }
+
+  .gallery-active-readout {
+    font-size: 15px;
+  }
+
+  .gallery-back-btn {
+    padding: 5px 12px;
+    font-size: 14px;
+  }
+}
+
 /* Short landscape viewports (phones held sideways): keep single compact centered HUD row */
 @media (max-height: 500px) {
   :root,
@@ -1372,6 +1830,47 @@
   .modal-scrim,
   .is-touch-device .modal-scrim {
     padding: 10px 10px;
+  }
+
+  .modal-panel--start {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  .modal-panel--start .modal-title--hero {
+    font-size: 22px;
+  }
+
+  .modal-panel--start .modal-subtitle {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .modal-panel--start .modal-btn--preset {
+    margin: 2px 0;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+
+  .modal-panel--menu {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  .modal-panel--menu .modal-title {
+    font-size: 19px;
+  }
+
+  .modal-panel--menu .modal-subtitle {
+    margin-bottom: 5px;
+    font-size: 12px;
+  }
+
+  .modal-panel--menu .modal-btn {
+    margin: 2px 0;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    font-size: 14px;
   }
 }
 
