@@ -1,0 +1,112 @@
+name: Deploy to itch.io
+
+on:
+  push:
+    tags: ['itch-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional release version (e.g. 0.1.0); defaults to <pkg>-manual-<sha>'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'deploy-itch'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "Error: Ref '${GITHUB_REF_NAME}' (${GITHUB_SHA}) is not reachable from origin/main." >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve release version
+        id: release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: node scripts/resolve-platform-release.mjs --platform itch
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify and build production bundle
+        run: npm run verify
+
+      - name: Build itch.io HTML5 zip archive
+        run: node scripts/pack-itch.mjs
+
+      - name: Upload verified itch.io zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-the-figures-3d-itch
+          path: release/match-the-figures-3d-itch.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: itch-io
+      url: https://dmytroch.itch.io/match-the-figures-3d
+    steps:
+      - name: Download verified itch.io zip artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: match-the-figures-3d-itch
+          path: /tmp/itch-artifact
+
+      - name: Extract and validate HTML5 archive
+        run: |
+          rm -rf /tmp/itch-dist
+          mkdir -p /tmp/itch-dist
+          unzip -q /tmp/itch-artifact/match-the-figures-3d-itch.zip -d /tmp/itch-dist
+          test -f /tmp/itch-dist/index.html || { echo "Error: extracted archive is missing root index.html" >&2; exit 1; }
+
+      - name: Install official itch.io butler CLI
+        run: |
+          rm -rf /tmp/butler /tmp/butler.zip
+          mkdir -p /tmp/butler
+          curl -fsSL "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default" -o /tmp/butler.zip
+          unzip -q /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+          /tmp/butler/butler -V
+
+      - name: Push HTML5 build to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [ -z "${BUTLER_API_KEY:-}" ]; then
+            echo "Error: BUTLER_API_KEY secret is not configured (add it in Repository secrets or the 'itch-io' GitHub Environment secrets)." >&2
+            exit 1
+          fi
+          if [ -z "${RELEASE_VERSION:-}" ]; then
+            echo "Error: RELEASE_VERSION output from build job is empty." >&2
+            exit 1
+          fi
+          /tmp/butler/butler push --userversion "$RELEASE_VERSION" /tmp/itch-dist dmytroch/match-the-figures-3d:html5
