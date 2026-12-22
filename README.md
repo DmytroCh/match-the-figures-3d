@@ -6,7 +6,7 @@ A 6-walled **3D memory cube game** built primarily for Smart TV platforms (Vewd 
 - **Play on itch.io:** https://dmytroch.itch.io/match-the-figures-3d
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
 - **Repository:** https://github.com/DmytroCh/match-the-figures-3d
-- **Auto-Deploy Workflow:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) — every push to `main` automatically runs `npm run verify` (`typecheck`, `lint`, `test`, `build`, legacy Chromium 53+ QA) and publishes `dist/` to GitHub Pages.
+- **Auto-Deploy Workflows:** [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) runs `npm run verify` and publishes `dist/` to GitHub Pages on every push to `main`; [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml) publishes verified `itch-v*` release tags on `main` to itch.io via official `butler`.
 
 ---
 
@@ -79,6 +79,7 @@ An always-visible, **context-aware bottom legend** updates automatically to show
 match-the-figures-3d/
 ├── .github/
 │   └── workflows/
+│       ├── deploy-itch.yml             # Tag-triggered (itch-v*) verified itch.io deploy via official butler
 │       └── deploy-pages.yml            # CI verification (npm run verify) & automatic GitHub Pages deploy on push to main
 ├── index.html                          # Offline HTML5 entry shell (relative ./favicon.svg)
 ├── package.json                        # Scripts & devDependencies (0 runtime deps)
@@ -133,9 +134,12 @@ match-the-figures-3d/
 │   └── favicon.svg                     # Copied to dist/favicon.svg
 │
 ├── scripts/
+│   ├── deploy-itch-workflow.test.mjs   # Structural & security invariant tests for .github/workflows/deploy-itch.yml
 │   ├── pack-itch.mjs                   # Cross-platform itch.io HTML5 zip packager (writes release/match-the-figures-3d-itch.zip)
 │   ├── pack-itch.test.mjs              # Unit tests for itch.io zip structure & overwrite behavior
-│   └── qa-legacy-bundle.mjs            # Offline HTML, Chrome 53 CSS & Terser ES2015 AST bundle QA validator
+│   ├── qa-legacy-bundle.mjs            # Offline HTML, Chrome 53 CSS & Terser ES2015 AST bundle QA validator
+│   ├── resolve-platform-release.mjs    # Reusable <platform>-v* release tag & manual version resolver for CI deploys
+│   └── resolve-platform-release.test.mjs # Unit tests for platform release tag validation & GITHUB_OUTPUT safety
 │
 ├── store-assets/                       # Original PNG store artwork (icon, 720p banner, launcher tile)
 ├── packaging/
