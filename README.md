@@ -6,7 +6,7 @@ A 6-walled **3D memory cube game** built primarily for Smart TV platforms (Vewd 
 - **Play on itch.io:** https://dmytroch.itch.io/match-the-figures-3d
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
 - **Repository:** https://github.com/DmytroCh/match-the-figures-3d
-- **CI & Auto-Deploy Workflows:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm run verify` and itch.io ZIP packaging on every Pull Request; [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) verifies and publishes `dist/` to GitHub Pages on every push to `main`.
+- **CI & Auto-Deploy Workflows:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm run verify` and itch.io ZIP packaging on every Pull Request; [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) verifies and publishes `dist/` to GitHub Pages on every push to `main`; [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml) publishes verified `itch-v*` release tags on `main` to itch.io via official `butler`.
 
 ---
 
@@ -81,6 +81,7 @@ match-the-figures-3d/
 ├── .github/
 │   └── workflows/
 │       ├── ci.yml                        # PR verification (npm run verify + itch.io ZIP check)
+│       ├── deploy-itch.yml               # Tag-triggered (itch-v*) verified itch.io deploy via official butler
 │       └── deploy-pages.yml              # CI verification & automatic GitHub Pages deploy on push to main
 ├── index.html                            # Offline HTML5 entry shell (relative ./favicon.svg)
 ├── package.json                          # Scripts, Node >=20 engine & devDependencies (0 runtime deps)
@@ -144,10 +145,13 @@ match-the-figures-3d/
 │   └── buymeacoffee-qr.jpg               # Optimized 384×384 Buy Me a Coffee QR artwork
 │
 ├── scripts/
+│   ├── deploy-itch-workflow.test.mjs     # Structural & security invariant tests for .github/workflows/deploy-itch.yml
 │   ├── pack-itch.mjs                     # Cross-platform deterministic itch.io HTML5 zip packager
 │   ├── pack-itch.test.mjs                # Unit tests for ZIP Central Directory, EOCD, CRC-32 & Zip-Slip safety
 │   ├── qa-legacy-bundle.mjs              # Offline HTML, Chrome 53 CSS, Acorn ES2015 AST & full-budget QA validator
-│   └── qa-legacy-bundle.test.mjs         # Unit tests for legacy bundle QA validators
+│   ├── qa-legacy-bundle.test.mjs         # Unit tests for legacy bundle QA validators
+│   ├── resolve-platform-release.mjs      # Reusable <platform>-v* release tag & manual version resolver for CI deploys
+│   └── resolve-platform-release.test.mjs # Unit tests for platform release tag validation & GITHUB_OUTPUT safety
 │
 ├── store-assets/                         # Original PNG & JPEG store artwork (icons, banners, screenshots, tiles)
 ├── packaging/
