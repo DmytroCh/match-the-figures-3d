@@ -45,6 +45,8 @@ export interface TvModalsCallbacks {
 
 export interface TvModalsOptions {
   readonly isTvPlatform?: boolean;
+  readonly menuItems?: readonly MenuItemId[];
+  readonly useWebControlsCopy?: boolean;
 }
 
 interface MountedGalleryRefs {
@@ -137,7 +139,8 @@ function findGalleryIndexFromTarget(target: EventTarget | null): number | null {
 export class TvModals {
   public readonly scrimEl: HTMLDivElement;
   private readonly callbacks: TvModalsCallbacks;
-  private readonly isTvPlatform: boolean;
+  private readonly menuItems: readonly MenuItemId[];
+  private readonly useWebControlsCopy: boolean;
   private readonly handleScrimClick: (event: MouseEvent) => void;
   private readonly handleScrimKeyDown: (event: KeyboardEvent) => void;
   private mounted: MountedPanel | null = null;
@@ -145,7 +148,8 @@ export class TvModals {
 
   public constructor(callbacks: TvModalsCallbacks, options: TvModalsOptions = {}) {
     this.callbacks = callbacks;
-    this.isTvPlatform = Boolean(options.isTvPlatform);
+    this.menuItems = options.menuItems ?? MENU_ITEMS;
+    this.useWebControlsCopy = Boolean(options.useWebControlsCopy);
 
     const scrim = document.createElement('div');
     scrim.className = 'modal-scrim';
@@ -253,11 +257,16 @@ export class TvModals {
         mounted.resumeLabelEl.textContent =
           ctx.snapshot.phase === 'won' ? 'Back to Summary' : 'Resume';
         if (ui.pendingMenuDifficulty !== null) {
-          mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.pendingMenuDifficulty).label} ▶ · OK`;
+          const confirmHint = this.useWebControlsCopy ? 'Enter' : 'OK';
+          mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.pendingMenuDifficulty).label} ▶ · ${confirmHint}`;
         } else {
           mounted.difficultyValueEl.textContent = `◀ ${getDifficultyPreset(ui.difficulty).label} ▶`;
         }
-        mounted.soundValueEl.textContent = ui.soundEnabled ? 'On' : 'Off';
+        mounted.soundValueEl.textContent = ui.platformMuted
+          ? 'Muted'
+          : ui.soundEnabled
+            ? 'On'
+            : 'Off';
         syncFocusedButton(mounted.buttons, ui.focusedMenuItem);
         break;
       }
@@ -389,7 +398,7 @@ export class TvModals {
       exit: 'Exit App',
     };
 
-    for (const itemId of MENU_ITEMS) {
+    for (const itemId of this.menuItems) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'modal-btn';
@@ -560,7 +569,9 @@ export class TvModals {
 
     if (focusOnBack) {
       refs.focusedIndex = -1;
-      refs.activeLabelEl.textContent = 'Press OK to return';
+      refs.activeLabelEl.textContent = this.useWebControlsCopy
+        ? 'Press Enter to return'
+        : 'Press OK to return';
       return;
     }
 
@@ -613,14 +624,9 @@ export class TvModals {
     label.className = 'contacts-label';
     label.textContent = 'Support Email';
 
-    // Smart TV WebViews lack mail clients and can error on mailto: navigation; render plain text on TVs
-    const emailEl = this.isTvPlatform
-      ? document.createElement('span')
-      : document.createElement('a');
+    // Render support email as non-navigating plain text across all platforms (TV, desktop, mobile, portals)
+    const emailEl = document.createElement('span');
     emailEl.className = 'contacts-email';
-    if (!this.isTvPlatform) {
-      emailEl.setAttribute('href', `mailto:${SUPPORT_EMAIL}`);
-    }
     emailEl.textContent = SUPPORT_EMAIL;
 
     card.appendChild(label);

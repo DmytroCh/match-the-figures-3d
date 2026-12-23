@@ -343,4 +343,46 @@ describe('FocusManager', () => {
     focus.destroy();
     engine.destroy();
   });
+
+  it('hides Exit, ignores Back/Exit on Start, and locks sound toggle when platformMuted is active', () => {
+    const engine = new GameEngine({ difficulty: 'easy' });
+    const onSoundToggle = vi.fn();
+    const onExitConfirmed = vi.fn();
+    const focus = new FocusManager({
+      engine,
+      initialMode: 'start',
+      initialSoundEnabled: true,
+      allowExit: false,
+      callbacks: { onSoundToggle, onExitConfirmed },
+    });
+
+    expect(focus.getMenuItems()).not.toContain('exit');
+    expect(focus.getMenuItems()).toHaveLength(6);
+
+    // Back and Exit on Start Screen do nothing when allowExit is false
+    focus.handleAction('back');
+    expect(focus.getState().mode).toBe('start');
+    focus.handleAction('exit');
+    expect(onExitConfirmed).not.toHaveBeenCalled();
+
+    // Open confirm exit programmatically is also blocked
+    focus.openConfirmExit('start');
+    expect(focus.getState().mode).toBe('start');
+
+    // Platform mute locks local sound toggle without firing onSoundToggle
+    focus.setPlatformMuted(true);
+    expect(focus.getState().platformMuted).toBe(true);
+    focus.toggleSound();
+    expect(onSoundToggle).not.toHaveBeenCalled();
+    expect(focus.getState().soundEnabled).toBe(true);
+
+    // Clearing platform mute restores local sound toggling
+    focus.setPlatformMuted(false);
+    focus.toggleSound();
+    expect(onSoundToggle).toHaveBeenCalledWith(false);
+    expect(focus.getState().soundEnabled).toBe(false);
+
+    focus.destroy();
+    engine.destroy();
+  });
 });

@@ -9,7 +9,7 @@ const typeCheckedConfigs = tseslint.configs.recommendedTypeChecked.map((config) 
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'release/**', 'coverage/**', 'node_modules/**'],
+    ignores: ['dist/**', 'dist-crazygames/**', 'release/**', 'coverage/**', 'node_modules/**'],
   },
   js.configs.recommended,
   ...typeCheckedConfigs,

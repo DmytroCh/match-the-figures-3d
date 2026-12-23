@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootstrapGame } from '../main';
 import { GameEngine } from '../core/gameEngine';
 import { FocusManager } from '../input/focusManager';
+import type { CrazyGamesSettings, CrazyGamesSettingsListener } from '../platform/crazygames';
+import { createPlatformTargetConfig } from '../platform/targetConfig';
 import {
   type FakeElement,
   findAll,
@@ -188,8 +190,9 @@ describe('App DOM & Wiring Integration', () => {
     env.dispatchKeyDown({ key: 'Enter' });
 
     const emailEl = findAll(env.root, (el) => el.classList.contains('contacts-email'))[0];
+    expect(emailEl?.tagName).toBe('SPAN');
     expect(emailEl?.textContent).toBe(SUPPORT_EMAIL);
-    expect(emailEl?.getAttribute('href')).toBe(`mailto:${SUPPORT_EMAIL}`);
+    expect(emailEl?.getAttribute('href')).toBeNull();
 
     // Pressing Enter on the focused Back button returns to Game Menu
     env.dispatchKeyDown({ key: 'Enter' });
@@ -602,5 +605,151 @@ describe('App DOM & Wiring Integration', () => {
     modals.destroy();
     focus.destroy();
     engine.destroy();
+  });
+
+  it('configures CrazyGames Basic Launch mode without Buy Me a Coffee or Exit, guards iframe input, and wires SDK v3 lifecycle & muteAudio', async () => {
+    const env = installFakeBrowserEnv();
+    const settingsListeners = new Set<CrazyGamesSettingsListener>();
+    const sdkSpies = {
+      init: vi.fn(() => Promise.resolve()),
+      loadingStart: vi.fn(),
+      loadingStop: vi.fn(),
+      gameplayStart: vi.fn(),
+      gameplayStop: vi.fn(),
+      happytime: vi.fn(),
+      addSettingsChangeListener: vi.fn((listener: CrazyGamesSettingsListener) => {
+        settingsListeners.add(listener);
+      }),
+      removeSettingsChangeListener: vi.fn((listener: CrazyGamesSettingsListener) => {
+        settingsListeners.delete(listener);
+      }),
+    };
+    env.win['CrazyGames'] = {
+      SDK: {
+        environment: 'local',
+        init: sdkSpies.init,
+        game: {
+          settings: { muteAudio: false },
+          systemInfo: { device: { type: 'desktop' } },
+          loadingStart: sdkSpies.loadingStart,
+          loadingStop: sdkSpies.loadingStop,
+          gameplayStart: sdkSpies.gameplayStart,
+          gameplayStop: sdkSpies.gameplayStop,
+          happytime: sdkSpies.happytime,
+          addSettingsChangeListener: sdkSpies.addSettingsChangeListener,
+          removeSettingsChangeListener: sdkSpies.removeSettingsChangeListener,
+        },
+      },
+    };
+
+    const cleanup = bootstrapGame(
+      env.root as unknown as HTMLElement,
+      'start',
+      createPlatformTargetConfig('crazygames'),
+    );
+
+    // Flush async SDK.init()
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(env.root.classList.contains('is-crazygames')).toBe(true);
+    expect(sdkSpies.init).toHaveBeenCalledTimes(1);
+    expect(sdkSpies.loadingStart).toHaveBeenCalledTimes(1);
+    expect(sdkSpies.loadingStop).toHaveBeenCalledTimes(1);
+    expect(sdkSpies.gameplayStart).not.toHaveBeenCalled();
+
+    // Zero Buy Me a Coffee elements or <img> tags mounted in CrazyGames mode
+    expect(findAll(env.root, (el) => el.classList.contains('support-qr-card'))).toHaveLength(0);
+    expect(findAll(env.root, (el) => el.classList.contains('hud-support-btn'))).toHaveLength(0);
+    expect(findAll(env.root, (el) => el.tagName === 'IMG')).toHaveLength(0);
+
+    // Web controls legend on Start Screen omits Exit
+    const startLegendText = findAll(env.root, (el) => el.classList.contains('legend-item'))
+      .map((el) => el.children.map((c) => c.textContent).join(' '))
+      .join(' | ');
+    expect(startLegendText).toContain('Click / Enter');
+    expect(startLegendText).not.toContain('Exit');
+
+    // Escape on Start Screen does NOT open Confirm Exit
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(findAll(env.root, (el) => el.classList.contains('modal-panel--start'))).toHaveLength(1);
+
+    // Start playing -> gameplayStart fired + web playing legend shown
+    env.dispatchKeyDown({ key: 'Enter' });
+    expect(sdkSpies.gameplayStart).toHaveBeenCalledTimes(1);
+    const playLegendText = findAll(env.root, (el) => el.classList.contains('legend-item'))
+      .map((el) => el.children.map((c) => c.textContent).join(' '))
+      .join(' | ');
+    expect(playLegendText).toContain('Drag / Arrows');
+
+    // Context menu prevented; wheel prevented on cube stage
+    const ctxPrevent = vi.fn();
+    env.dispatchWindowEvent('contextmenu', { preventDefault: ctxPrevent });
+    expect(ctxPrevent).toHaveBeenCalledTimes(1);
+
+    const stageEl = findAll(env.root, (el) => el.classList.contains('cube-stage'))[0]!;
+    const stageWheelPrevent = vi.fn();
+    env.dispatchWindowEvent('wheel', { target: stageEl, preventDefault: stageWheelPrevent });
+    expect(stageWheelPrevent).toHaveBeenCalledTimes(1);
+
+    // Open Game Menu -> gameplayStop fired, 6 menu items (no Exit App)
+    env.dispatchKeyDown({ key: 'Escape' });
+    expect(sdkSpies.gameplayStop).toHaveBeenCalledTimes(1);
+    const menuBtns = findAll(env.root, (el) => el.classList.contains('modal-btn'));
+    expect(menuBtns).toHaveLength(6);
+    expect(menuBtns.some((b) => b.textContent.includes('Exit'))).toBe(false);
+
+    // Open Figures Gallery -> wheel inside .gallery-scroll is NOT prevented
+    menuBtns[4]?.trigger('click'); // Figures Gallery
+    const galleryScroll = findAll(env.root, (el) => el.classList.contains('gallery-scroll'))[0]!;
+    const galleryWheelPrevent = vi.fn();
+    env.dispatchWindowEvent('wheel', { target: galleryScroll, preventDefault: galleryWheelPrevent });
+    expect(galleryWheelPrevent).not.toHaveBeenCalled();
+
+    // Return to menu -> Contacts shows plain non-navigating email text
+    env.dispatchKeyDown({ key: 'Escape' });
+    const menuBtnsAgain = findAll(env.root, (el) => el.classList.contains('modal-btn'));
+    menuBtnsAgain[5]?.trigger('click'); // Contacts
+    const emailEl = findAll(env.root, (el) => el.classList.contains('contacts-email'))[0]!;
+    expect(emailEl.tagName).toBe('SPAN');
+    expect(emailEl.getAttribute('href')).toBeNull();
+    expect(emailEl.textContent).toBe(SUPPORT_EMAIL);
+
+    // Platform muteAudio overrides local sound badge and suppresses audio
+    env.dispatchKeyDown({ key: 'Escape' }); // back to menu
+    env.dispatchKeyDown({ key: 'Escape' }); // resume gameplay
+    expect(sdkSpies.gameplayStart).toHaveBeenCalledTimes(2);
+
+    const soundBadge = findAll(env.root, (el) => el.classList.contains('hud-badge--sound'))[0]!;
+    const emitPlatformSettings = (next: CrazyGamesSettings): void => {
+      for (const listener of settingsListeners) {
+        listener(next);
+      }
+    };
+    emitPlatformSettings({ muteAudio: true });
+    expect(soundBadge.textContent).toBe('SFX: Muted');
+    expect(soundBadge.getAttribute('aria-disabled')).toBe('true');
+
+    // Clicking local SFX badge while platform-muted must not unmute or emit audio
+    env.startedOscillators.length = 0;
+    soundBadge.trigger('click');
+    env.dispatchKeyDown({ key: 'ArrowRight' });
+    expect(soundBadge.textContent).toBe('SFX: Muted');
+    expect(env.startedOscillators).toHaveLength(0);
+
+    // Platform unmute restores SFX
+    emitPlatformSettings({ muteAudio: false });
+    expect(soundBadge.textContent).toBe('SFX: On');
+    expect(soundBadge.getAttribute('aria-disabled')).toBeNull();
+    env.dispatchKeyDown({ key: 'ArrowLeft' });
+    expect(env.startedOscillators.length).toBeGreaterThan(0);
+
+    // Full teardown removes all listeners, CrazyGames class, and SDK listener
+    cleanup();
+    expect(env.getWindowListenerCount()).toBe(0);
+    expect(env.doc.getListenerCount()).toBe(0);
+    expect(env.root.classList.contains('is-crazygames')).toBe(false);
+    expect(sdkSpies.removeSettingsChangeListener).toHaveBeenCalledTimes(1);
+    expect(sdkSpies.gameplayStop).toHaveBeenCalledTimes(2);
   });
 });

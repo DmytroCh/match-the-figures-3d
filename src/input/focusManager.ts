@@ -53,6 +53,7 @@ export interface UiStateSnapshot {
   readonly focusedWinItem: WinModalItemId;
   readonly difficulty: DifficultyId;
   readonly soundEnabled: boolean;
+  readonly platformMuted: boolean;
 }
 
 export type UiStateListener = (state: UiStateSnapshot) => void;
@@ -68,6 +69,8 @@ export interface FocusManagerOptions {
   readonly engine: GameEngine;
   readonly initialMode?: 'start' | 'playing' | 'gallery';
   readonly initialSoundEnabled?: boolean;
+  readonly initialPlatformMuted?: boolean;
+  readonly allowExit?: boolean;
   readonly callbacks?: FocusManagerCallbacks;
 }
 
@@ -93,6 +96,8 @@ function actionToDirection(action: RemoteAction): Direction | null {
 export class FocusManager {
   private readonly engine: GameEngine;
   private readonly callbacks: FocusManagerCallbacks;
+  private readonly allowExit: boolean;
+  private readonly menuItems: readonly MenuItemId[];
   private readonly listeners = new Set<UiStateListener>();
 
   private mode: UiMode;
@@ -107,11 +112,17 @@ export class FocusManager {
   private exitIndex = 0;
   private winIndex = 0;
   private soundEnabled: boolean;
+  private platformMuted: boolean;
 
   public constructor(options: FocusManagerOptions) {
     this.engine = options.engine;
     this.callbacks = options.callbacks ?? {};
+    this.allowExit = options.allowExit ?? true;
+    this.menuItems = this.allowExit
+      ? MENU_ITEMS
+      : MENU_ITEMS.filter((item) => item !== 'exit');
     this.soundEnabled = options.initialSoundEnabled ?? true;
+    this.platformMuted = options.initialPlatformMuted ?? false;
     this.mode = options.initialMode ?? 'playing';
     if (this.mode === 'gallery') {
       this.galleryReturnMode = 'start';
@@ -121,11 +132,15 @@ export class FocusManager {
     this.startDifficultyIndex = idx === -1 ? 0 : idx;
   }
 
+  public getMenuItems(): readonly MenuItemId[] {
+    return this.menuItems;
+  }
+
   public getState(): UiStateSnapshot {
     return {
       mode: this.mode,
       focusedStartDifficulty: DIFFICULTY_ORDER[this.startDifficultyIndex] ?? 'easy',
-      focusedMenuItem: MENU_ITEMS[this.menuIndex] ?? 'resume',
+      focusedMenuItem: this.menuItems[this.menuIndex] ?? 'resume',
       pendingMenuDifficulty: this.pendingMenuDifficulty,
       focusedGalleryIndex: this.galleryIndex,
       galleryFocusOnBack: this.galleryFocusOnBack,
@@ -133,7 +148,16 @@ export class FocusManager {
       focusedWinItem: WIN_MODAL_ITEMS[this.winIndex] ?? 'play_again',
       difficulty: this.engine.getDifficulty(),
       soundEnabled: this.soundEnabled,
+      platformMuted: this.platformMuted,
     };
+  }
+
+  public setPlatformMuted(muted: boolean): void {
+    if (this.platformMuted === muted) {
+      return;
+    }
+    this.platformMuted = muted;
+    this.emit();
   }
 
   public setGalleryColumns(columns: number): void {
@@ -151,9 +175,11 @@ export class FocusManager {
   }
 
   public handleAction(action: RemoteAction): void {
-    // Dedicated TV remote Exit button attempts to close the app directly
+    // Dedicated TV remote Exit button attempts to close the app directly when allowed
     if (action === 'exit') {
-      this.callbacks.onExitConfirmed?.();
+      if (this.allowExit) {
+        this.callbacks.onExitConfirmed?.();
+      }
       return;
     }
 
@@ -284,6 +310,9 @@ export class FocusManager {
   }
 
   public openConfirmExit(returnTo?: Exclude<UiMode, 'confirm_exit'>): void {
+    if (!this.allowExit) {
+      return;
+    }
     const prevMode = this.mode;
     if (prevMode === 'playing') {
       this.engine.pause();
@@ -327,7 +356,7 @@ export class FocusManager {
     if (this.mode !== 'menu') {
       return;
     }
-    const idx = MENU_ITEMS.indexOf(item);
+    const idx = this.menuItems.indexOf(item);
     if (idx !== -1 && idx !== this.menuIndex) {
       this.menuIndex = idx;
       this.callbacks.onUiSound?.('move');
@@ -339,7 +368,7 @@ export class FocusManager {
     if (this.mode !== 'menu') {
       return;
     }
-    const idx = MENU_ITEMS.indexOf(item);
+    const idx = this.menuItems.indexOf(item);
     if (idx !== -1) {
       this.menuIndex = idx;
       this.executeFocusedMenuItem();
@@ -422,7 +451,9 @@ export class FocusManager {
         this.startGame();
         break;
       case 'back':
-        this.openConfirmExit('start');
+        if (this.allowExit) {
+          this.openConfirmExit('start');
+        }
         break;
     }
   }
@@ -445,19 +476,19 @@ export class FocusManager {
   }
 
   private handleMenuAction(action: RemoteAction): void {
-    const focused = MENU_ITEMS[this.menuIndex] ?? 'resume';
+    const focused = this.menuItems[this.menuIndex] ?? 'resume';
 
     switch (action) {
       case 'back':
         this.closeMenu();
         break;
       case 'move_up':
-        this.menuIndex = wrapIndex(this.menuIndex, -1, MENU_ITEMS.length);
+        this.menuIndex = wrapIndex(this.menuIndex, -1, this.menuItems.length);
         this.callbacks.onUiSound?.('move');
         this.emit();
         break;
       case 'move_down':
-        this.menuIndex = wrapIndex(this.menuIndex, 1, MENU_ITEMS.length);
+        this.menuIndex = wrapIndex(this.menuIndex, 1, this.menuItems.length);
         this.callbacks.onUiSound?.('move');
         this.emit();
         break;
@@ -482,7 +513,7 @@ export class FocusManager {
   }
 
   private executeFocusedMenuItem(): void {
-    const focused = MENU_ITEMS[this.menuIndex] ?? 'resume';
+    const focused = this.menuItems[this.menuIndex] ?? 'resume';
     switch (focused) {
       case 'resume':
         this.callbacks.onUiSound?.('confirm');
@@ -710,6 +741,9 @@ export class FocusManager {
   }
 
   public toggleSound(): void {
+    if (this.platformMuted) {
+      return;
+    }
     this.soundEnabled = !this.soundEnabled;
     this.callbacks.onSoundToggle?.(this.soundEnabled);
     this.emit();

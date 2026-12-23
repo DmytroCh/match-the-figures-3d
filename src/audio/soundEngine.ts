@@ -79,6 +79,7 @@ export class SoundEngine {
   private ctx: AudioContextLike | null = null;
   private unavailable = false;
   private enabled: boolean;
+  private platformMuted = false;
   private matchStreak = 0;
 
   public constructor(options: SoundEngineOptions = {}) {
@@ -90,6 +91,14 @@ export class SoundEngine {
     this.enabled = enabled;
   }
 
+  public setPlatformMuted(muted: boolean): void {
+    this.platformMuted = muted;
+  }
+
+  public isEffectivelyEnabled(): boolean {
+    return this.enabled && !this.platformMuted;
+  }
+
   public resetStreak(): void {
     this.matchStreak = 0;
   }
@@ -99,7 +108,7 @@ export class SoundEngine {
    * (keydown, click, mousedown, touchstart — never passive hover).
    */
   public unlock(): void {
-    if (!this.enabled) {
+    if (!this.enabled || this.platformMuted) {
       return;
     }
     const ctx = this.ensureContext();
@@ -254,7 +263,7 @@ export class SoundEngine {
     readonly volume: number;
     readonly delaySec?: number;
   }): void {
-    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') {
+    if (!this.enabled || this.platformMuted || !this.ctx || this.ctx.state !== 'running') {
       return;
     }
 

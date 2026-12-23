@@ -59,7 +59,71 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 
 ---
 
-## 3. Packaging for Samsung Tizen TV (`.wgt`)
+## 3. CrazyGames (Basic Launch — Soft Launch Test)
+
+CrazyGames uses a dedicated Vite build target (`--mode crazygames` → `dist-crazygames/`) so your Smart TV, GitHub Pages, and itch.io `dist/` builds remain 100% offline-first and untouched.
+
+### What Changes in the CrazyGames Build
+- **Lightweight Non-Ad SDK v3 (`src/platform/crazygames.ts`):** Injects `https://sdk.crazygames.com/crazygames-sdk-v3.js` into `dist-crazygames/index.html`, runs `SDK.init()`, reports `loadingStart`/`loadingStop`, `gameplayStart`/`gameplayStop`, `happytime()` (on New Best Record), and honors platform `muteAudio` (taking priority over the local `SFX` toggle) — with **zero ad calls** during Basic Launch.
+- **Policy & Iframe Compliance:** Removes the Buy Me a Coffee widget & artwork (`buymeacoffee-badge.png`, `buymeacoffee-qr.jpg`), hides `Exit App` / `Confirm Exit` (`window.close()`), renders `Contacts` email as plain non-clickable text across all builds, prevents right-click context menus and outer-page wheel scrolling (while keeping Figures Gallery scrollable), swaps TV remote legend labels for desktop mouse/keyboard hints, and honors CrazyGames mobile `--safe-area-inset-*` CSS variables.
+
+### Build, Automated QA & Local SDK Testing
+1. Run the full CrazyGames build & QA pipeline:
+   ```bash
+   npm run verify:crazygames
+   ```
+   This verifies TypeScript, ESLint, all Vitest suites, builds `dist-crazygames/`, and runs `scripts/qa-crazygames-bundle.mjs` (checking root `index.html`, relative paths, official SDK v3 script, zero donation files, zero `mailto:` links, file count `≤ 1,500`, and total uncompressed size `≤ 20 MB` for mobile homepage eligibility).
+2. Preview locally with CrazyGames SDK local debug mode:
+   ```bash
+   npm run preview:crazygames
+   ```
+   - Open `http://localhost:4173/?useLocalSdk=true` in Chrome & Edge and confirm console logs for `init`, `loadingStart`, `loadingStop`, `gameplayStart`, `gameplayStop`, and `happytime`.
+   - Open `http://localhost:4173/?useLocalSdk=true&muteAudio=true` and confirm **zero audio plays** and the HUD shows `SFX: Muted` even when clicking the sound toggle.
+   - Inspect in DevTools Device Mode at `800×450` (smallest CrazyGames desktop iframe), `1366×768`, `1920×1080`, `390×844` (portrait phone), and `844×390` (landscape phone).
+
+### Developer Portal Upload & Submission (Manual — No Public CLI)
+CrazyGames does **not** provide a public upload CLI/API, and the Developer Portal rejects `.zip` archives directly:
+1. Sign in to https://developer.crazygames.com/ and click **Create New Game**.
+2. Fill in the storefront metadata below and upload the **3 cover images** (`store-assets/crazygames-cover-*.png`) + **2 hover preview videos**.
+3. Under **Upload**, **drag and drop the unzipped `dist-crazygames/` folder directly** (confirm `index.html` sits at the root — do **not** zip it).
+4. Set **Supported Devices:** Desktop, Mobile, Tablet; **Supported Orientations:** Landscape & Portrait.
+5. Test inside CrazyGames' **QA Preview Tool** (desktop non-fullscreen, fullscreen, mute toggle, and mobile), then submit for **Basic Launch**.
+
+### Required CrazyGames Storefront Assets
+- **3 Mandatory Cover Images (prepared in `store-assets/`):**
+  - Landscape (16:9): `store-assets/crazygames-cover-landscape-1920x1080.png` (`1920×1080`)
+  - Portrait (2:3): `store-assets/crazygames-cover-portrait-800x1200.png` (`800×1200`)
+  - Square (1:1): `store-assets/crazygames-cover-square-800x800.png` (`800×800`)
+  - *(CrazyGames rules: consistent artwork, game title only, no borders, no "Play Now"/promo text or store badges.)*
+- **2 Hover Preview Videos (record before submission):**
+  - **Landscape (16:9, 1080p)** & **Portrait (2:3, 1080p)** MP4 clips
+  - **15–20 seconds max** (longer clips are auto-trimmed at 20s), **≤ 50 MB** each
+  - **Muted** (strip audio track completely, e.g. `ffmpeg -i raw.mp4 -an -t 18 -c:v libx264 -pix_fmt yuv420p preview.mp4`)
+  - No black bars, no visible mouse cursor, no promotional text overlays; start with the matching static cover image as the opening frame for a smooth hover transition.
+
+### Ready-to-Paste CrazyGames Store Page Copy
+- **Title:** `Match the Figures 3D`
+- **Category:** `Puzzle` (subcategories: `Memory`, `3D`, `Brain`)
+- **Tags:** `3d`, `memory`, `puzzle`, `cube`, `matching`, `brain`, `minimalist`, `single-player`
+- **Age Rating:** `PEGI 12` (suitable for all ages; zero violence/chat/ads)
+- **Description:**
+  > **Match the Figures 3D** is a minimalist 6-walled 3D memory puzzle. Flip glowing geometric cards across all six faces of a rotating cube—pairs can hide on the same wall or on opposite sides of the cube.
+  >
+  > Choose from four difficulty levels—from a quick 2×2 cube (12 pairs) up to a 5×5 challenge (75 unique geometric figures)—and beat your personal best time and fewest moves.
+- **Controls:**
+  > - **Mouse:** Click any card to flip it. Drag across the cube (or click the curved arrows around the cube) to rotate 90° to an adjacent wall.
+  > - **Keyboard:** Arrow keys move the selector and roll the cube past any edge; `Enter` or `Space` flips a card; `Esc` opens the Menu.
+  > - **Mobile / Touch:** Tap cards to flip; swipe across the cube or tap the rotation arrows to turn walls.
+
+### Evaluating Basic Launch (7–21 Days)
+- Basic Launch runs until the game reaches **≥ 7 days live AND ≥ 500 plays** (capped automatically at **21 days**).
+- Monitor **Conversion** (% playing ≥ 1 min), **Average Play Time** (strong target: 10+ min), **Day 1 Retention** (strong target: 10–15%), and **CTR** in the Developer Portal dashboard.
+- You can push build updates at any time (auto-approved) and can click **Restart Basic Launch** once within the **first 7 days** if you make early improvements.
+- After Basic Launch ends, decide whether to proceed to **Full Launch** (adding SDK v3 midgame/rewarded ads, direct-to-gameplay entry, and optional CrazyGames cloud save) or manage/unpublish the test title via the Developer Portal.
+
+---
+
+## 4. Packaging for Samsung Tizen TV (`.wgt`)
 
 1. Run `npm run build`.
 2. Copy `packaging/tizen/config.xml` into your Tizen package staging folder alongside the contents of `dist/`.
@@ -73,7 +137,7 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
 
 ---
 
-## 4. Packaging for LG webOS TV (`.ipk`)
+## 5. Packaging for LG webOS TV (`.ipk`)
 
 1. Run `npm run build`.
 2. Copy `packaging/webos/appinfo.json` into your webOS package staging folder alongside the contents of `dist/`.
@@ -91,11 +155,14 @@ Because `@vitejs/plugin-legacy` injects small inline bootstrap `<script>` blocks
 
 ---
 
-## 5. Original Store Assets (`store-assets/`)
+## 6. Original Store Assets (`store-assets/`)
 
 All artwork is **100% original** artwork authored for this project:
 
 - `store-assets/app-icon-512.png` — Square 512×512 launcher icon
+- `store-assets/crazygames-cover-landscape-1920x1080.png` — 1920×1080 (16:9) CrazyGames landscape cover
+- `store-assets/crazygames-cover-portrait-800x1200.png` — 800×1200 (2:3) CrazyGames portrait cover
+- `store-assets/crazygames-cover-square-800x800.png` — 800×800 (1:1) CrazyGames square cover
 - `store-assets/itch-cover-630x500.png` — 630×500 itch.io game cover image
 - `store-assets/itch-screenshot-1-start.png` — 1280×720 gameplay screenshot (Start screen & difficulty presets)
 - `store-assets/itch-screenshot-2-gameplay.png` — 1280×720 gameplay screenshot (Medium 3×3 active 3D cube)

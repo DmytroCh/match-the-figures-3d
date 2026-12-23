@@ -205,4 +205,31 @@ describe('SoundEngine', () => {
     unavailableSound.playFlip();
     expect(nullFactory).toHaveBeenCalledTimes(1);
   });
+
+  it('gives platform mute priority over local sound setting and restores audio once cleared', () => {
+    const mock = createMockAudioContext('suspended');
+    const sound = new SoundEngine({
+      enabled: true,
+      createContext: () => mock.ctx,
+    });
+
+    sound.setPlatformMuted(true);
+    expect(sound.isEffectivelyEnabled()).toBe(false);
+    sound.unlock();
+    expect(mock.resumeSpy).not.toHaveBeenCalled();
+
+    sound.setEnabled(true);
+    sound.playMove();
+    sound.playUiConfirm();
+    expect(mock.startedFreqs).toHaveLength(0);
+
+    sound.setPlatformMuted(false);
+    expect(sound.isEffectivelyEnabled()).toBe(true);
+    sound.unlock();
+    expect(mock.resumeSpy).toHaveBeenCalledTimes(1);
+    sound.playFlip();
+    expect(mock.startedFreqs).toHaveLength(1);
+
+    sound.destroy();
+  });
 });

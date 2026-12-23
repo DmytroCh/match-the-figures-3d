@@ -31,5 +31,10 @@ jobs:
       - name: Run full verification pipeline
         run: npm run verify
 
+      - name: Verify CrazyGames Basic Launch build & QA
+        run: |
+          npm run build:crazygames
+          npm run check:crazygames
+
       - name: Verify itch.io ZIP packaging
         run: node scripts/pack-itch.mjs
