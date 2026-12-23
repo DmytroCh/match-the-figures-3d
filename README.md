@@ -40,6 +40,9 @@ The app is a 100% offline-capable client-side SPA (no backend server or external
 
 ### Standalone Store Artwork (On Disk)
 - `store-assets/app-icon-512.png` — 512×512 Smart TV launcher icon
+- `store-assets/crazygames-cover-landscape-1920x1080.png` — 1920×1080 (16:9) CrazyGames landscape cover
+- `store-assets/crazygames-cover-portrait-800x1200.png` — 800×1200 (2:3) CrazyGames portrait cover
+- `store-assets/crazygames-cover-square-800x800.png` — 800×800 (1:1) CrazyGames square cover
 - `store-assets/itch-cover-630x500.png` — 630×500 itch.io game cover image
 - `store-assets/itch-screenshot-1-start.png` — 1280×720 itch.io screenshot (Start screen)
 - `store-assets/itch-screenshot-2-gameplay.png` — 1280×720 itch.io screenshot (Medium 3×3 gameplay)
@@ -128,9 +131,12 @@ match-the-figures-3d/
 │   │   ├── soundEngine.ts                # 100% original procedural Web Audio API SFX synthesizer + streak chimes
 │   │   └── soundEngine.test.ts           # Unit tests for audio synthesis, autoplay safety, mute & silent fallback
 │   ├── platform/
+│   │   ├── crazygames.ts                 # Lightweight non-ad CrazyGames HTML5 SDK v3 bridge (Basic Launch)
+│   │   ├── crazygames.test.ts            # Unit tests for CrazyGames SDK v3 lifecycle, muteAudio & target config
 │   │   ├── device.ts                     # Zero-telemetry Smart TV / mobile / desktop platform detection
 │   │   ├── device.test.ts                # Unit tests for Smart TV, mobile & iPadOS platform detection
 │   │   ├── storage.ts                    # Defensive cached localStorage wrapper with write-failure in-memory fallback
+│   │   ├── targetConfig.ts               # Build-target feature flags (`standard` TV/web vs `crazygames`)
 │   │   ├── tvExit.ts                     # Platform exit & Tizen key registration adapter (Tizen → webOS → window.close)
 │   │   └── storageAndExit.test.ts        # Unit tests for storage resilience & platform exit priority
 │   └── styles/
@@ -148,6 +154,9 @@ match-the-figures-3d/
 │   ├── deploy-itch-workflow.test.mjs     # Structural & security invariant tests for .github/workflows/deploy-itch.yml
 │   ├── pack-itch.mjs                     # Cross-platform deterministic itch.io HTML5 zip packager
 │   ├── pack-itch.test.mjs                # Unit tests for ZIP Central Directory, EOCD, CRC-32 & Zip-Slip safety
+│   ├── prepare-crazygames-dist.mjs       # Strips non-CrazyGames donation assets from `dist-crazygames/`
+│   ├── qa-crazygames-bundle.mjs          # CrazyGames Basic Launch bundle QA validator for `dist-crazygames/`
+│   ├── qa-crazygames-bundle.test.mjs     # Unit tests for CrazyGames bundle QA validators
 │   ├── qa-legacy-bundle.mjs              # Offline HTML, Chrome 53 CSS, Acorn ES2015 AST & full-budget QA validator
 │   ├── qa-legacy-bundle.test.mjs         # Unit tests for legacy bundle QA validators
 │   ├── resolve-platform-release.mjs      # Reusable <platform>-v* release tag & manual version resolver for CI deploys
@@ -180,14 +189,18 @@ match-the-figures-3d/
 | `npm install` | Install development tooling (`devDependencies` only; 0 runtime deps). |
 | `npm run dev` | Start Vite dev server (default `http://localhost:5173/`). Add `?gallery=1` to inspect all 75 figures. |
 | `npm run build` | Typecheck and build offline `dist/` with both modern and Chromium 53+ legacy ES2015 chunks. |
+| `npm run build:crazygames` | Typecheck and build CrazyGames Basic Launch folder `dist-crazygames/` (SDK v3 tag, no donation/exit UI). |
 | `npm run preview` | Preview the built `dist/` production bundle locally. |
+| `npm run preview:crazygames` | Preview `dist-crazygames/` locally (append `?useLocalSdk=true` to test SDK events). |
 | `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`). |
 | `npm run lint` | Run ESLint across `src/`, `scripts/`, and config files. |
 | `npm run test` | Run all Vitest unit, renderer, packaging & integration tests (`vitest run`). |
 | `npm run test:watch` | Run Vitest in watch mode during development. |
 | `npm run check-legacy` | Validate `dist/` for offline HTML, relative paths, Chrome 53 CSS rules, strict Acorn ES2015 AST parse & full cold-start size budget. |
+| `npm run check:crazygames` | Validate `dist-crazygames/` for CrazyGames SDK v3 tag, relative paths, zero donation/mailto links, file count & 20 MB budget. |
 | `npm run pack:itch` | Run `npm run verify` and update `release/match-the-figures-3d-itch.zip` for itch.io HTML5 upload. |
 | `npm run verify` | Run the full release pipeline: `typecheck` → `lint` → `test` → `build` → `check-legacy`. |
+| `npm run verify:crazygames` | Run the full CrazyGames Basic Launch verification pipeline: `typecheck` → `lint` → `test` → `build:crazygames` → `check:crazygames`. |
 
 ---
 

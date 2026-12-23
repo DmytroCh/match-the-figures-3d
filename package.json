@@ -10,14 +10,18 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:crazygames": "tsc --noEmit && vite build --mode crazygames && node scripts/prepare-crazygames-dist.mjs",
     "preview": "vite preview",
+    "preview:crazygames": "vite preview --mode crazygames",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "check-legacy": "node scripts/qa-legacy-bundle.mjs",
+    "check:crazygames": "node scripts/qa-crazygames-bundle.mjs",
     "pack:itch": "npm run verify && node scripts/pack-itch.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run check-legacy"
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run check-legacy",
+    "verify:crazygames": "npm run typecheck && npm run lint && npm run test && npm run build:crazygames && npm run check:crazygames"
   },
   "dependencies": {},
   "devDependencies": {

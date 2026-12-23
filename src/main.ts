@@ -8,12 +8,17 @@ import { GameEngine } from './core/gameEngine';
 import type { GameSnapshot } from './core/types';
 import { FocusManager, type UiStateSnapshot } from './input/focusManager';
 import { RemoteController } from './input/remoteController';
+import { CrazyGamesBridge } from './platform/crazygames';
 import {
   detectTvPlatform,
   isSmartTvPlatform,
   isTouchMobilePlatform,
 } from './platform/device';
 import { SafeStorage } from './platform/storage';
+import {
+  getPlatformTargetConfig,
+  type PlatformTargetConfig,
+} from './platform/targetConfig';
 import { exitTvApp, registerTvKeys } from './platform/tvExit';
 import { Css3DRenderer } from './renderer/css3dRenderer';
 import type { GameRenderer } from './renderer/gameRenderer';
@@ -38,13 +43,41 @@ function isGalleryMode(): boolean {
   }
 }
 
+function isInsideScrollableContainer(target: EventTarget | null): boolean {
+  const el = target as {
+    closest?: (selector: string) => {
+      scrollHeight?: number;
+      clientHeight?: number;
+    } | null;
+  } | null;
+  if (!el || typeof el.closest !== 'function') {
+    return false;
+  }
+  if (el.closest('.gallery-scroll')) {
+    return true;
+  }
+  const modalPanel = el.closest('.modal-panel');
+  if (
+    modalPanel &&
+    typeof modalPanel.scrollHeight === 'number' &&
+    typeof modalPanel.clientHeight === 'number' &&
+    modalPanel.scrollHeight > modalPanel.clientHeight + 1
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function bootstrapGame(
   root: HTMLElement,
   initialMode: 'start' | 'gallery' = 'start',
+  targetConfig: PlatformTargetConfig = getPlatformTargetConfig(),
 ): () => void {
   const storage = new SafeStorage();
   const savedSettings = storage.loadSettings();
-  registerTvKeys();
+  if (targetConfig.allowExit) {
+    registerTvKeys();
+  }
 
   const nav = typeof navigator !== 'undefined' ? navigator : undefined;
   const rawUa = nav?.userAgent ?? '';
@@ -86,6 +119,7 @@ export function bootstrapGame(
     engine,
     initialMode,
     initialSoundEnabled: savedSettings.soundEnabled,
+    allowExit: targetConfig.allowExit,
     callbacks: {
       onDifficultyChange: (difficulty) => {
         storage.saveSettings({
@@ -132,18 +166,25 @@ export function bootstrapGame(
     },
   });
 
-  const hud = new TvHud({
-    onOpenMenu: () => {
-      sound.unlock();
-      if (focusManager.getState().mode === 'playing') {
-        sound.playUiConfirm();
-        focusManager.openMenu();
-      }
+  const hud = new TvHud(
+    {
+      onOpenMenu: () => {
+        sound.unlock();
+        if (focusManager.getState().mode === 'playing') {
+          sound.playUiConfirm();
+          focusManager.openMenu();
+        }
+      },
+      onToggleSound: () => {
+        focusManager.toggleSound();
+      },
     },
-    onToggleSound: () => {
-      focusManager.toggleSound();
+    {
+      enableSupportWidget: targetConfig.enableSupportWidget,
+      allowExit: targetConfig.allowExit,
+      useWebControlsCopy: targetConfig.useWebControlsCopy,
     },
-  });
+  );
 
   const modals = new TvModals(
     {
@@ -202,12 +243,36 @@ export function bootstrapGame(
         }
       },
     },
-    { isTvPlatform },
+    {
+      isTvPlatform,
+      menuItems: focusManager.getMenuItems(),
+      useWebControlsCopy: targetConfig.useWebControlsCopy,
+    },
   );
 
-  // --- Mount TV Layout ---
+  const crazyGames = targetConfig.enableCrazyGamesSdk
+    ? new CrazyGamesBridge({
+        onPlatformMuteChange: (muted) => {
+          sound.setPlatformMuted(muted);
+          focusManager.setPlatformMuted(muted);
+        },
+        onDeviceType: (deviceType) => {
+          root.classList.toggle(
+            'is-touch-device',
+            deviceType === 'mobile' || deviceType === 'tablet',
+          );
+        },
+      })
+    : null;
+
+  if (crazyGames) {
+    void crazyGames.start();
+  }
+
+  // --- Mount TV / Web Layout ---
   root.innerHTML = '';
   root.classList.toggle('is-touch-device', isTouchMobile);
+  root.classList.toggle('is-crazygames', targetConfig.target === 'crazygames');
 
   const backdrop = createStageBackdrop();
   const stageShellEl = document.createElement('div');
@@ -216,7 +281,9 @@ export function bootstrapGame(
   const stageEl = document.createElement('main');
   stageEl.className = 'cube-stage';
 
-  stageShellEl.appendChild(hud.supportEl);
+  if (hud.supportEl) {
+    stageShellEl.appendChild(hud.supportEl);
+  }
   stageShellEl.appendChild(stageEl);
 
   root.appendChild(backdrop);
@@ -279,6 +346,10 @@ export function bootstrapGame(
   syncHudGame(initialSnapshot);
   syncHudUi(initialUi);
   syncModals(initialUi, initialSnapshot);
+  if (crazyGames) {
+    crazyGames.markLoadingComplete();
+    crazyGames.setGameplayActive(initialUi.mode === 'playing');
+  }
 
   const unsubscribeEngine = engine.subscribe((event) => {
     renderer.onEvent(event);
@@ -317,6 +388,9 @@ export function bootstrapGame(
           event.snapshot.moves,
         );
         lastWinWasNewBest = outcome.isNewBest;
+        if (outcome.isNewBest) {
+          crazyGames?.triggerHappytime();
+        }
         syncHudGame(event.snapshot);
         focusManager.showWin();
         return;
@@ -332,6 +406,7 @@ export function bootstrapGame(
   const unsubscribeFocus = focusManager.subscribe((ui) => {
     syncHudUi(ui);
     syncModals(ui);
+    crazyGames?.setGameplayActive(ui.mode === 'playing');
   });
 
   const unsubscribeRemote = remote.subscribe((action) => {
@@ -356,19 +431,21 @@ export function bootstrapGame(
 
     const stageW = stageEl.clientWidth || 1280;
     let stageH = stageEl.clientHeight || 720;
-    const cubeLayout = computeCubeLayout(stageW, stageH);
-    const supportLayout = computeSupportLayout(
-      stageW,
-      stageH,
-      cubeLayout.cubeSizePx,
-      cubeLayout.arrowOffsetPx,
-    );
-    hud.setSupportLayout(supportLayout);
+    if (targetConfig.enableSupportWidget) {
+      const cubeLayout = computeCubeLayout(stageW, stageH);
+      const supportLayout = computeSupportLayout(
+        stageW,
+        stageH,
+        cubeLayout.cubeSizePx,
+        cubeLayout.arrowOffsetPx,
+      );
+      hud.setSupportLayout(supportLayout);
 
-    // If toggling HUD brand <-> support button altered header height, re-measure stage height
-    if (supportLayout.placement !== lastSupportPlacement) {
-      lastSupportPlacement = supportLayout.placement;
-      stageH = stageEl.clientHeight || stageH;
+      // If toggling HUD brand <-> support button altered header height, re-measure stage height
+      if (supportLayout.placement !== lastSupportPlacement) {
+        lastSupportPlacement = supportLayout.placement;
+        stageH = stageEl.clientHeight || stageH;
+      }
     }
     renderer.resize(stageW, stageH);
   };
@@ -401,11 +478,36 @@ export function bootstrapGame(
     clearExitNoticeTimer();
   };
 
+  const handleTouchEndUnlock = (): void => {
+    sound.unlock();
+  };
+
+  const handleContextMenu = (event: MouseEvent): void => {
+    if (event && typeof event.preventDefault === 'function') {
+      event.preventDefault();
+    }
+  };
+
+  const handleWheel = (event: WheelEvent): void => {
+    if (
+      event &&
+      !isInsideScrollableContainer(event.target) &&
+      typeof event.preventDefault === 'function'
+    ) {
+      event.preventDefault();
+    }
+  };
+
   window.addEventListener('resize', handleResize);
   window.addEventListener('orientationchange', handleResize);
   window.addEventListener('pagehide', handlePageHide);
+  if (targetConfig.enableIframeInputGuards) {
+    window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('wheel', handleWheel, { passive: false });
+  }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('touchend', handleTouchEndUnlock);
   }
   const visualViewport = window.visualViewport;
   if (visualViewport && typeof visualViewport.addEventListener === 'function') {
@@ -426,12 +528,18 @@ export function bootstrapGame(
     window.removeEventListener('resize', handleResize);
     window.removeEventListener('orientationchange', handleResize);
     window.removeEventListener('pagehide', handlePageHide);
+    if (targetConfig.enableIframeInputGuards) {
+      window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('wheel', handleWheel);
+    }
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('touchend', handleTouchEndUnlock);
     }
     if (visualViewport && typeof visualViewport.removeEventListener === 'function') {
       visualViewport.removeEventListener('resize', handleResize);
     }
+    crazyGames?.destroy();
     unsubscribeEngine();
     unsubscribeFocus();
     unsubscribeRemote();
@@ -443,6 +551,7 @@ export function bootstrapGame(
     modals.destroy();
     engine.destroy();
     root.classList.remove('is-touch-device');
+    root.classList.remove('is-crazygames');
     root.innerHTML = '';
   };
 }

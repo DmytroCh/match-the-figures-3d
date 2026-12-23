@@ -50,9 +50,51 @@ const LEGEND_BY_MODE: Readonly<Record<UiMode, readonly LegendEntry[]>> = {
   ],
 };
 
+const WEB_LEGEND_BY_MODE: Readonly<Record<UiMode, readonly LegendEntry[]>> = {
+  start: [
+    { keyLabel: '▲ ▼', actionLabel: 'Choose Difficulty' },
+    { keyLabel: 'Click / Enter', actionLabel: 'Start Game' },
+  ],
+  playing: [
+    { keyLabel: 'Click / Enter', actionLabel: 'Open Card' },
+    { keyLabel: 'Drag / Arrows', actionLabel: 'Rotate Cube' },
+    { keyLabel: 'Esc', actionLabel: 'Menu' },
+  ],
+  menu: [
+    { keyLabel: '▲ ▼', actionLabel: 'Select' },
+    { keyLabel: '◀ ▶', actionLabel: 'Change Option' },
+    { keyLabel: 'Click / Enter', actionLabel: 'Confirm' },
+    { keyLabel: 'Esc', actionLabel: 'Resume' },
+  ],
+  gallery: [
+    { keyLabel: 'Arrows / Scroll', actionLabel: 'Browse Figures' },
+    { keyLabel: 'Esc', actionLabel: 'Back' },
+  ],
+  contacts: [
+    { keyLabel: 'Click / Enter', actionLabel: 'Back' },
+    { keyLabel: 'Esc', actionLabel: 'Back' },
+  ],
+  confirm_exit: [
+    { keyLabel: '◀ ▶', actionLabel: 'Select' },
+    { keyLabel: 'Click / Enter', actionLabel: 'Confirm' },
+    { keyLabel: 'Esc', actionLabel: 'Cancel' },
+  ],
+  won: [
+    { keyLabel: '◀ ▶', actionLabel: 'Select' },
+    { keyLabel: 'Click / Enter', actionLabel: 'Confirm' },
+    { keyLabel: 'Esc', actionLabel: 'Menu' },
+  ],
+};
+
 export interface TvHudCallbacks {
   readonly onOpenMenu?: () => void;
   readonly onToggleSound?: () => void;
+}
+
+export interface TvHudOptions {
+  readonly enableSupportWidget?: boolean;
+  readonly allowExit?: boolean;
+  readonly useWebControlsCopy?: boolean;
 }
 
 function containsNode(parent: HTMLElement, target: EventTarget | null): boolean {
@@ -74,12 +116,15 @@ function containsNode(parent: HTMLElement, target: EventTarget | null): boolean 
 export class TvHud {
   public readonly headerEl: HTMLElement;
   public readonly legendEl: HTMLElement;
-  public readonly supportEl: HTMLElement;
+  public readonly supportEl: HTMLElement | null;
 
+  private readonly enableSupportWidget: boolean;
+  private readonly allowExit: boolean;
+  private readonly useWebControlsCopy: boolean;
   private readonly brandEl: HTMLElement;
-  private readonly hudSupportBtnEl: HTMLButtonElement;
-  private readonly hudSupportChevronEl: HTMLSpanElement;
-  private readonly hudSupportPopoverEl: HTMLDivElement;
+  private readonly hudSupportBtnEl: HTMLButtonElement | null;
+  private readonly hudSupportChevronEl: HTMLSpanElement | null;
+  private readonly hudSupportPopoverEl: HTMLDivElement | null;
   private readonly pairsValEl: HTMLElement;
   private readonly movesValEl: HTMLElement;
   private readonly timerValEl: HTMLElement;
@@ -97,14 +142,18 @@ export class TvHud {
   private lastDiffLabel = '';
   private lastBestText = '';
   private lastBestVisible: boolean | null = null;
-  private lastSoundEnabled: boolean | null = null;
+  private lastSoundStateKey = '';
 
   private isPlayingMode = false;
   private supportLayout: SupportLayout = { placement: 'side', cardWidthPx: 224 };
   private supportPopoverOpen = false;
-  private readonly handleOutsideClick: (event: MouseEvent) => void;
+  private readonly handleOutsideClick: ((event: MouseEvent) => void) | null;
 
-  public constructor(callbacks: TvHudCallbacks = {}) {
+  public constructor(callbacks: TvHudCallbacks = {}, options: TvHudOptions = {}) {
+    this.enableSupportWidget = options.enableSupportWidget ?? true;
+    this.allowExit = options.allowExit ?? true;
+    this.useWebControlsCopy = options.useWebControlsCopy ?? false;
+
     const header = document.createElement('header');
     header.className = 'hud-bar';
 
@@ -114,62 +163,95 @@ export class TvHud {
     const brandEl = document.createElement('div');
     brandEl.className = 'hud-brand';
     brandEl.textContent = 'Match the Figures 3D';
-
-    const hudSupportBtn = document.createElement('button');
-    hudSupportBtn.type = 'button';
-    hudSupportBtn.className = 'hud-support-btn';
-    hudSupportBtn.setAttribute('tabindex', '-1');
-    hudSupportBtn.setAttribute('aria-label', 'Support the project via Buy Me a Coffee QR code');
-    hudSupportBtn.setAttribute('aria-expanded', 'false');
-
-    const hudSupportImg = document.createElement('img');
-    hudSupportImg.className = 'hud-support-btn-img';
-    hudSupportImg.setAttribute('src', SUPPORT_BADGE_SRC);
-    hudSupportImg.setAttribute('alt', 'Buy Me a Coffee');
-
-    const hudSupportChevron = document.createElement('span');
-    hudSupportChevron.className = 'hud-support-chevron';
-    hudSupportChevron.textContent = '▾';
-
-    hudSupportBtn.appendChild(hudSupportImg);
-    hudSupportBtn.appendChild(hudSupportChevron);
-
-    const hudSupportPopover = document.createElement('div');
-    hudSupportPopover.className = 'hud-support-popover';
-    hudSupportPopover.setAttribute('role', 'region');
-    hudSupportPopover.setAttribute('aria-label', 'Buy Me a Coffee QR code');
-
-    const popQrFrame = document.createElement('div');
-    popQrFrame.className = 'hud-support-qr-frame';
-
-    const popQrImg = document.createElement('img');
-    popQrImg.className = 'support-qr-img';
-    popQrImg.setAttribute('src', SUPPORT_QR_SRC);
-    popQrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
-    popQrFrame.appendChild(popQrImg);
-
-    const popCaption = document.createElement('p');
-    popCaption.className = 'support-qr-caption';
-    popCaption.textContent = 'Scan with your phone to support development';
-
-    hudSupportPopover.appendChild(popQrFrame);
-    hudSupportPopover.appendChild(popCaption);
-
-    hudSupportBtn.addEventListener('click', (event) => {
-      if (event && typeof event.stopPropagation === 'function') {
-        event.stopPropagation();
-      }
-      this.setSupportPopoverOpen(!this.supportPopoverOpen);
-    });
-
-    hudSupportPopover.addEventListener('click', (event) => {
-      if (event && typeof event.stopPropagation === 'function') {
-        event.stopPropagation();
-      }
-    });
-
     brandSlot.appendChild(brandEl);
-    brandSlot.appendChild(hudSupportBtn);
+
+    let hudSupportBtn: HTMLButtonElement | null = null;
+    let hudSupportChevron: HTMLSpanElement | null = null;
+    let hudSupportPopover: HTMLDivElement | null = null;
+    let supportCard: HTMLElement | null = null;
+
+    if (this.enableSupportWidget) {
+      hudSupportBtn = document.createElement('button');
+      hudSupportBtn.type = 'button';
+      hudSupportBtn.className = 'hud-support-btn';
+      hudSupportBtn.setAttribute('tabindex', '-1');
+      hudSupportBtn.setAttribute('aria-label', 'Support the project via Buy Me a Coffee QR code');
+      hudSupportBtn.setAttribute('aria-expanded', 'false');
+
+      const hudSupportImg = document.createElement('img');
+      hudSupportImg.className = 'hud-support-btn-img';
+      hudSupportImg.setAttribute('src', SUPPORT_BADGE_SRC);
+      hudSupportImg.setAttribute('alt', 'Buy Me a Coffee');
+
+      hudSupportChevron = document.createElement('span');
+      hudSupportChevron.className = 'hud-support-chevron';
+      hudSupportChevron.textContent = '▾';
+
+      hudSupportBtn.appendChild(hudSupportImg);
+      hudSupportBtn.appendChild(hudSupportChevron);
+
+      hudSupportPopover = document.createElement('div');
+      hudSupportPopover.className = 'hud-support-popover';
+      hudSupportPopover.setAttribute('role', 'region');
+      hudSupportPopover.setAttribute('aria-label', 'Buy Me a Coffee QR code');
+
+      const popQrFrame = document.createElement('div');
+      popQrFrame.className = 'hud-support-qr-frame';
+
+      const popQrImg = document.createElement('img');
+      popQrImg.className = 'support-qr-img';
+      popQrImg.setAttribute('src', SUPPORT_QR_SRC);
+      popQrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
+      popQrFrame.appendChild(popQrImg);
+
+      const popCaption = document.createElement('p');
+      popCaption.className = 'support-qr-caption';
+      popCaption.textContent = 'Scan with your phone to support development';
+
+      hudSupportPopover.appendChild(popQrFrame);
+      hudSupportPopover.appendChild(popCaption);
+
+      hudSupportBtn.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') {
+          event.stopPropagation();
+        }
+        this.setSupportPopoverOpen(!this.supportPopoverOpen);
+      });
+
+      hudSupportPopover.addEventListener('click', (event) => {
+        if (event && typeof event.stopPropagation === 'function') {
+          event.stopPropagation();
+        }
+      });
+
+      brandSlot.appendChild(hudSupportBtn);
+
+      supportCard = document.createElement('aside');
+      supportCard.className = 'support-qr-card';
+      supportCard.setAttribute('aria-label', 'Support the game via Buy Me a Coffee QR code');
+
+      const supportBadge = document.createElement('img');
+      supportBadge.className = 'support-qr-badge';
+      supportBadge.setAttribute('src', SUPPORT_BADGE_SRC);
+      supportBadge.setAttribute('alt', 'Buy Me a Coffee');
+
+      const qrFrame = document.createElement('div');
+      qrFrame.className = 'support-qr-frame';
+
+      const qrImg = document.createElement('img');
+      qrImg.className = 'support-qr-img';
+      qrImg.setAttribute('src', SUPPORT_QR_SRC);
+      qrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
+      qrFrame.appendChild(qrImg);
+
+      const supportCaption = document.createElement('p');
+      supportCaption.className = 'support-qr-caption';
+      supportCaption.textContent = 'Scan with your phone to support development';
+
+      supportCard.appendChild(supportBadge);
+      supportCard.appendChild(qrFrame);
+      supportCard.appendChild(supportCaption);
+    }
 
     const statsEl = document.createElement('div');
     statsEl.className = 'hud-stats';
@@ -218,37 +300,16 @@ export class TvHud {
     header.appendChild(brandSlot);
     header.appendChild(statsEl);
     header.appendChild(badgesEl);
-    header.appendChild(hudSupportPopover);
+    if (hudSupportPopover) {
+      header.appendChild(hudSupportPopover);
+    }
 
     const legend = document.createElement('footer');
     legend.className = 'remote-legend';
-    legend.setAttribute('aria-label', 'TV Remote Controls');
-
-    const supportCard = document.createElement('aside');
-    supportCard.className = 'support-qr-card';
-    supportCard.setAttribute('aria-label', 'Support the game via Buy Me a Coffee QR code');
-
-    const supportBadge = document.createElement('img');
-    supportBadge.className = 'support-qr-badge';
-    supportBadge.setAttribute('src', SUPPORT_BADGE_SRC);
-    supportBadge.setAttribute('alt', 'Buy Me a Coffee');
-
-    const qrFrame = document.createElement('div');
-    qrFrame.className = 'support-qr-frame';
-
-    const qrImg = document.createElement('img');
-    qrImg.className = 'support-qr-img';
-    qrImg.setAttribute('src', SUPPORT_QR_SRC);
-    qrImg.setAttribute('alt', 'Buy Me a Coffee QR code');
-    qrFrame.appendChild(qrImg);
-
-    const supportCaption = document.createElement('p');
-    supportCaption.className = 'support-qr-caption';
-    supportCaption.textContent = 'Scan with your phone to support development';
-
-    supportCard.appendChild(supportBadge);
-    supportCard.appendChild(qrFrame);
-    supportCard.appendChild(supportCaption);
+    legend.setAttribute(
+      'aria-label',
+      this.useWebControlsCopy ? 'Game Controls' : 'TV Remote Controls',
+    );
 
     this.headerEl = header;
     this.legendEl = legend;
@@ -266,28 +327,32 @@ export class TvHud {
     this.soundBadgeEl = soundBadge;
     this.menuBtnEl = menuBtn;
 
-    // Capture-phase dismissal prevents clicking through onto a card AND works over rotate buttons
-    this.handleOutsideClick = (event: MouseEvent) => {
-      if (!this.supportPopoverOpen) {
-        return;
+    if (this.enableSupportWidget) {
+      // Capture-phase dismissal prevents clicking through onto a card AND works over rotate buttons
+      this.handleOutsideClick = (event: MouseEvent) => {
+        if (!this.supportPopoverOpen) {
+          return;
+        }
+        const target = event?.target ?? null;
+        if (
+          (this.hudSupportPopoverEl && containsNode(this.hudSupportPopoverEl, target)) ||
+          (this.hudSupportBtnEl && containsNode(this.hudSupportBtnEl, target))
+        ) {
+          return;
+        }
+        this.setSupportPopoverOpen(false);
+        if (event && typeof event.stopPropagation === 'function') {
+          event.stopPropagation();
+        }
+        if (event && typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+      };
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('click', this.handleOutsideClick, true);
       }
-      const target = event?.target ?? null;
-      if (
-        containsNode(this.hudSupportPopoverEl, target) ||
-        containsNode(this.hudSupportBtnEl, target)
-      ) {
-        return;
-      }
-      this.setSupportPopoverOpen(false);
-      if (event && typeof event.stopPropagation === 'function') {
-        event.stopPropagation();
-      }
-      if (event && typeof event.preventDefault === 'function') {
-        event.preventDefault();
-      }
-    };
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('click', this.handleOutsideClick, true);
+    } else {
+      this.handleOutsideClick = null;
     }
   }
 
@@ -343,11 +408,23 @@ export class TvHud {
   }
 
   public updateUi(ui: UiStateSnapshot): void {
-    if (this.lastSoundEnabled !== ui.soundEnabled) {
-      this.lastSoundEnabled = ui.soundEnabled;
-      this.soundBadgeEl.textContent = ui.soundEnabled ? 'SFX: On' : 'SFX: Off';
-      this.soundBadgeEl.classList.toggle('is-muted', !ui.soundEnabled);
-      this.soundBadgeEl.setAttribute('aria-pressed', ui.soundEnabled ? 'true' : 'false');
+    const effectiveSoundOn = ui.soundEnabled && !ui.platformMuted;
+    const soundStateKey = `${String(ui.soundEnabled)}:${String(ui.platformMuted)}`;
+    if (this.lastSoundStateKey !== soundStateKey) {
+      this.lastSoundStateKey = soundStateKey;
+      this.soundBadgeEl.textContent = ui.platformMuted
+        ? 'SFX: Muted'
+        : effectiveSoundOn
+          ? 'SFX: On'
+          : 'SFX: Off';
+      this.soundBadgeEl.classList.toggle('is-muted', !effectiveSoundOn);
+      this.soundBadgeEl.classList.toggle('is-platform-muted', ui.platformMuted);
+      this.soundBadgeEl.setAttribute('aria-pressed', effectiveSoundOn ? 'true' : 'false');
+      if (ui.platformMuted) {
+        this.soundBadgeEl.setAttribute('aria-disabled', 'true');
+      } else {
+        this.soundBadgeEl.removeAttribute('aria-disabled');
+      }
     }
 
     this.isPlayingMode = ui.mode === 'playing';
@@ -364,6 +441,9 @@ export class TvHud {
   }
 
   public setSupportLayout(layout: SupportLayout): void {
+    if (!this.enableSupportWidget || !this.supportEl) {
+      return;
+    }
     this.supportLayout = layout;
     if (layout.placement === 'side') {
       this.setSupportPopoverOpen(false);
@@ -376,6 +456,7 @@ export class TvHud {
 
   public destroy(): void {
     if (
+      this.handleOutsideClick &&
       typeof document !== 'undefined' &&
       typeof document.removeEventListener === 'function'
     ) {
@@ -383,10 +464,16 @@ export class TvHud {
     }
     this.headerEl.innerHTML = '';
     this.legendEl.innerHTML = '';
-    this.supportEl.innerHTML = '';
+    if (this.supportEl) {
+      this.supportEl.innerHTML = '';
+    }
   }
 
   private setSupportPopoverOpen(open: boolean): void {
+    if (!this.enableSupportWidget || !this.hudSupportPopoverEl || !this.hudSupportBtnEl || !this.hudSupportChevronEl) {
+      this.supportPopoverOpen = false;
+      return;
+    }
     this.supportPopoverOpen = open;
     this.hudSupportPopoverEl.classList.toggle('is-open', open);
     this.hudSupportBtnEl.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -394,6 +481,10 @@ export class TvHud {
   }
 
   private syncSupportPresentation(): void {
+    if (!this.enableSupportWidget || !this.supportEl || !this.hudSupportBtnEl) {
+      this.brandEl.classList.remove('is-replaced');
+      return;
+    }
     const showSide = this.isPlayingMode && this.supportLayout.placement === 'side';
     const showHudToggle = this.isPlayingMode && this.supportLayout.placement === 'hud';
     this.supportEl.classList.toggle('is-visible', showSide);
@@ -422,7 +513,12 @@ export class TvHud {
   }
 
   private renderLegend(mode: UiMode): void {
-    const entries = LEGEND_BY_MODE[mode];
+    const table = this.useWebControlsCopy ? WEB_LEGEND_BY_MODE : LEGEND_BY_MODE;
+    const rawEntries = table[mode];
+    const entries =
+      mode === 'start' && !this.allowExit
+        ? rawEntries.filter((entry) => entry.actionLabel !== 'Exit')
+        : rawEntries;
     this.legendEl.innerHTML = '';
 
     for (const entry of entries) {

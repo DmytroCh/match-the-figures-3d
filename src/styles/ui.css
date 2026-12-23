@@ -194,6 +194,11 @@
   border-color: #555a66;
 }
 
+.hud-badge--sound.is-platform-muted {
+  cursor: default;
+  opacity: 0.78;
+}
+
 .hud-menu-btn {
   display: none;
   margin-left: 12px;
@@ -617,10 +622,8 @@
   color: var(--color-focus-accent);
   text-decoration: none;
   word-break: break-all;
-}
-
-.contacts-email:hover {
-  text-decoration: underline;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* 1080p Full HD & 4K TV Scaling */
@@ -977,6 +980,15 @@
 .is-touch-device {
   --safe-zone-x: 16px;
   --safe-zone-y: 16px;
+}
+
+#app.is-crazygames {
+  --safe-zone-x: 14px;
+  --safe-zone-y: 12px;
+  padding-top: calc(var(--safe-zone-y) + var(--safe-area-inset-top, 0px));
+  padding-right: calc(var(--safe-zone-x) + var(--safe-area-inset-right, 0px));
+  padding-bottom: calc(var(--safe-zone-y) + var(--safe-area-inset-bottom, 0px));
+  padding-left: calc(var(--safe-zone-x) + var(--safe-area-inset-left, 0px));
 }
 
 .is-touch-device .remote-legend {
@@ -1764,10 +1776,11 @@
   }
 }
 
-/* Short landscape viewports (phones held sideways): keep single compact centered HUD row */
+/* Short landscape viewports (phones held sideways & 800x450 iframes): keep single compact centered HUD row */
 @media (max-height: 500px) {
   :root,
-  .is-touch-device {
+  .is-touch-device,
+  #app.is-crazygames {
     --safe-zone-x: 10px;
     --safe-zone-y: 6px;
   }
