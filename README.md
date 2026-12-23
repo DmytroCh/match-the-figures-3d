@@ -6,7 +6,7 @@ A 6-walled **3D memory cube game** built primarily for Smart TV platforms (Vewd 
 - **Play on itch.io:** https://dmytroch.itch.io/match-the-figures-3d
 - **75-Figure Gallery Online:** https://dmytroch.github.io/match-the-figures-3d/?gallery=1
 - **Repository:** https://github.com/DmytroCh/match-the-figures-3d
-- **CI & Auto-Deploy Workflows:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm run verify` and itch.io ZIP packaging on every Pull Request; [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) verifies and publishes `dist/` to GitHub Pages on every push to `main`; [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml) publishes verified `itch-v*` release tags on `main` to itch.io via official `butler`.
+- **CI & Release Workflows:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm run verify`, CrazyGames Basic Launch QA, and itch.io ZIP packaging on every Pull Request; [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) verifies and publishes `dist/` to GitHub Pages on every push to `main`; [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml) publishes verified `itch-v*` release tags on `main` to itch.io via official `butler`; [`.github/workflows/release-crazygames.yml`](.github/workflows/release-crazygames.yml) builds and archives versioned `crazygames-v*` builds (`match-the-figures-3d-crazygames-<version>`) for CrazyGames Developer Portal upload.
 
 ---
 
@@ -83,9 +83,10 @@ An always-visible, **context-aware bottom legend** updates automatically to show
 match-the-figures-3d/
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml                        # PR verification (npm run verify + itch.io ZIP check)
+│       ├── ci.yml                        # PR verification (npm run verify + CrazyGames QA + itch.io ZIP check)
 │       ├── deploy-itch.yml               # Tag-triggered (itch-v*) verified itch.io deploy via official butler
-│       └── deploy-pages.yml              # CI verification & automatic GitHub Pages deploy on push to main
+│       ├── deploy-pages.yml              # CI verification & automatic GitHub Pages deploy on push to main
+│       └── release-crazygames.yml        # Tag-triggered (crazygames-v*) verified CrazyGames build artifact release
 ├── index.html                            # Offline HTML5 entry shell (relative ./favicon.svg)
 ├── package.json                          # Scripts, Node >=20 engine & devDependencies (0 runtime deps)
 ├── tsconfig.json                         # Strict TypeScript config (strict, noUncheckedIndexedAccess, ES2020)
@@ -159,6 +160,7 @@ match-the-figures-3d/
 │   ├── qa-crazygames-bundle.test.mjs     # Unit tests for CrazyGames bundle QA validators
 │   ├── qa-legacy-bundle.mjs              # Offline HTML, Chrome 53 CSS, Acorn ES2015 AST & full-budget QA validator
 │   ├── qa-legacy-bundle.test.mjs         # Unit tests for legacy bundle QA validators
+│   ├── release-crazygames-workflow.test.mjs # Structural & security invariant tests for .github/workflows/release-crazygames.yml
 │   ├── resolve-platform-release.mjs      # Reusable <platform>-v* release tag & manual version resolver for CI deploys
 │   └── resolve-platform-release.test.mjs # Unit tests for platform release tag validation & GITHUB_OUTPUT safety
 │
