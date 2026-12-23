@@ -44,7 +44,8 @@ describe('.github/workflows/release-crazygames.yml', () => {
     expect(raw).toContain('INPUT_VERSION: ${{ inputs.version }}');
     expect(raw).toContain('RELEASE_VERSION: ${{ steps.release.outputs.version }}');
 
-    // Verify no GitHub Actions expression (${{ ... }}) is interpolated inside any run: script
+    // Verify no single-line unquoted run: scalar contains ": " (invalid YAML mapping syntax)
+    // and no GitHub Actions expression (${{ ... }}) is interpolated inside any run: script
     const lines = raw.split(/\r?\n/);
     let runIndent = -1;
     for (const line of lines) {
@@ -63,6 +64,7 @@ describe('.github/workflows/release-crazygames.yml', () => {
           runIndent = indent;
         } else {
           expect(inlineCmd).not.toContain('${{');
+          expect(inlineCmd).not.toContain(': ');
         }
       }
     }
