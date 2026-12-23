@@ -39,6 +39,15 @@ describe('resolvePlatformRelease', () => {
 
     expect(
       resolvePlatformRelease({
+        platform: 'crazygames',
+        eventName: 'push',
+        refType: 'tag',
+        refName: 'crazygames-v0.1.0',
+      }),
+    ).toEqual({ platform: 'crazygames', version: '0.1.0', source: 'tag' });
+
+    expect(
+      resolvePlatformRelease({
         platform: 'itch',
         eventName: 'push',
         refType: 'tag',

@@ -32,7 +32,7 @@ Because `vite.config.ts` sets `base: './'` and bundles zero external CDN calls:
   1. **Automated Release Deploy (`.github/workflows/deploy-itch.yml`):** Push a platform release tag matching `itch-vX.Y.Z` on a commit reachable from `main` (e.g. `itch-v0.1.0`), or trigger **Deploy to itch.io** manually via **Run workflow** (`workflow_dispatch`) on `main`. The workflow verifies `main` ancestry, runs `npm run verify` and `node scripts/pack-itch.mjs` (uploading `match-the-figures-3d-itch` as a 14-day artifact), and deploys the verified build to `dmytroch/match-the-figures-3d:html5` via itch.io's official `butler` CLI inside the `itch-io` GitHub Environment. Every PR also validates `npm run verify` + ZIP packaging in `.github/workflows/ci.yml`.
   2. **One-Time Secret Setup:** Generate an itch.io API key at https://itch.io/user/settings/api-keys and store it as `BUTLER_API_KEY` in GitHub **Settings → Secrets and variables → Actions** (Repository secrets, or scoped under **Settings → Environments → `itch-io`** where Environment secrets take precedence).
   3. **One-Time Cutover from Manual ZIP Upload:** After the first automated `itch-v*` push completes, open itch.io **Edit game → Uploads**, confirm **"This file will be played in the browser"** is checked on the new butler-managed `html5` upload, click **Save**, verify the live embed loads, and delete the older manually uploaded ZIP. Subsequent `itch-v*` pushes patch the live browser embed automatically.
-  4. **Platform Tag Convention:** Use `itch-vX.Y.Z` for itch.io releases. Future platforms reuse `scripts/resolve-platform-release.mjs --platform <name>` with the same `<platform>-vX.Y.Z` convention (`vewd-vX.Y.Z`, `tizen-vX.Y.Z`, `webos-vX.Y.Z`).
+  4. **Platform Tag Convention:** Use `itch-vX.Y.Z` for itch.io releases and `crazygames-vX.Y.Z` for CrazyGames releases. Future platforms reuse `scripts/resolve-platform-release.mjs --platform <name>` with the same `<platform>-vX.Y.Z` convention (`vewd-vX.Y.Z`, `tizen-vX.Y.Z`, `webos-vX.Y.Z`).
   5. **Manual Fallback:** Run `npm run pack:itch` locally to overwrite `release/match-the-figures-3d-itch.zip` (with `index.html` at the archive root and POSIX forward-slash paths), or download the 14-day `match-the-figures-3d-itch` artifact from GitHub Actions (`deploy-pages.yml` / `deploy-itch.yml`) and upload manually under **Edit game** with **Kind of project** set to `HTML` and **"This file will be played in the browser"** checked.
   6. **Recommended Embed Options:** Viewport `1024 × 576` (or `960 × 540`) to avoid horizontal scrollbars on 1280px screens, enable **Fullscreen button** and **Mobile friendly**, leave **Automatically start on page load** and **SharedArrayBuffer** unchecked.
   7. **Theme & Screenshots:** Use dark page colors (`#101217` background, `#e6edf3` text) in **Edit theme**; itch.io hides screenshots on desktop by default for HTML5 embeds (`Auto`), so set **Layout → Screenshots → Sidebar** if you want screenshots visible on desktop.
@@ -81,13 +81,15 @@ CrazyGames uses a dedicated Vite build target (`--mode crazygames` → `dist-cra
    - Open `http://localhost:4173/?useLocalSdk=true&muteAudio=true` and confirm **zero audio plays** and the HUD shows `SFX: Muted` even when clicking the sound toggle.
    - Inspect in DevTools Device Mode at `800×450` (smallest CrazyGames desktop iframe), `1366×768`, `1920×1080`, `390×844` (portrait phone), and `844×390` (landscape phone).
 
-### Developer Portal Upload & Submission (Manual — No Public CLI)
-CrazyGames does **not** provide a public upload CLI/API, and the Developer Portal rejects `.zip` archives directly:
-1. Sign in to https://developer.crazygames.com/ and click **Create New Game**.
-2. Fill in the storefront metadata below and upload the **3 cover images** (`store-assets/crazygames-cover-*.png`) + **2 hover preview videos**.
-3. Under **Upload**, **drag and drop the unzipped `dist-crazygames/` folder directly** (confirm `index.html` sits at the root — do **not** zip it).
-4. Set **Supported Devices:** Desktop, Mobile, Tablet; **Supported Orientations:** Landscape & Portrait.
-5. Test inside CrazyGames' **QA Preview Tool** (desktop non-fullscreen, fullscreen, mute toggle, and mobile), then submit for **Basic Launch**.
+### Versioned Release Workflow & Developer Portal Upload (Manual — No Public CLI)
+CrazyGames does **not** provide a public upload CLI/API, and the Developer Portal rejects `.zip` archives directly. To keep the same versioned release trail as itch.io:
+1. **Tag-Triggered Versioned Build (`.github/workflows/release-crazygames.yml`):** Push a platform release tag matching `crazygames-vX.Y.Z` on a commit reachable from `main` (e.g. `crazygames-v0.1.0`), or trigger **Release CrazyGames Build** manually via **Run workflow** (`workflow_dispatch`) on `main`. The workflow verifies `main` ancestry, resolves the release version via `scripts/resolve-platform-release.mjs --platform crazygames`, runs `npm run verify:crazygames`, and uploads the verified build as a 30-day versioned artifact (`match-the-figures-3d-crazygames-<version>`).
+2. **Prepare Folder for Upload:** Either build locally with `npm run verify:crazygames` (using `dist-crazygames/`) or download and unzip the `match-the-figures-3d-crazygames-<version>` artifact from GitHub Actions into a local folder (confirming `index.html` sits at its root).
+3. Sign in to https://developer.crazygames.com/ and click **Create New Game**.
+4. Fill in the storefront metadata below and upload the **3 cover images** (`store-assets/crazygames-cover-*.png`) + **2 hover preview videos**.
+5. Under **Upload**, **drag and drop the unzipped build folder directly** (confirm `index.html` sits at the root — do **not** upload a `.zip`).
+6. Set **Supported Devices:** Desktop, Mobile, Tablet; **Supported Orientations:** Landscape & Portrait.
+7. Test inside CrazyGames' **QA Preview Tool** (desktop non-fullscreen, fullscreen, mute toggle, and mobile), then submit for **Basic Launch**.
 
 ### Required CrazyGames Storefront Assets
 - **3 Mandatory Cover Images (prepared in `store-assets/`):**
